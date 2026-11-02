@@ -1,0 +1,14 @@
+node_modules/
+lib/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+tmp/
+.DS_Store
+*.log
+
+# project-local toolchain (Node + pnpm)
+.local/

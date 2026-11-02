@@ -1,0 +1,32 @@
+{
+  "name": "@coridis/core",
+  "description": "Session log, prompt assembly, tool registry, agent registry and the default loop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib"
+  ],
+  "license": "MIT",
+  "peerDependencies": {
+    "@coridis/llm": "workspace:*",
+    "cordis": "^4.0.0-rc.12"
+  },
+  "dependencies": {
+    "schemastery": "^3.18.0"
+  },
+  "devDependencies": {
+    "@coridis/llm": "workspace:*",
+    "cordis": "^4.0.0-rc.12"
+  }
+}

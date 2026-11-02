@@ -1,0 +1,42 @@
+# @coridis/web
+
+## Summary
+
+Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及 `web_search` / `web_fetch` 两个工具。
+
+## 角色
+
+| 文件 | 角色 |
+| --- | --- |
+| `src/types.ts` | 请求/结果类型与 `WebError` |
+| `src/web.ts` | Service Definition：`ctx.web` 与 provider 选路 |
+| `src/http-fetch.ts` | Provider：HTTP 抓取 + HTML→文本 |
+| `src/search-duckduckgo.ts` | Provider：DuckDuckGo HTML 端点 |
+| `src/tools.ts` | Consumer：`web_search`、`web_fetch` |
+| `src/trust.ts` | 不可信内容提示 |
+| `src/index.ts` | group plugin，按开关挂载 provider 与工具 |
+
+## 配置
+
+```yaml
+- name: '@coridis/web'
+  config:
+    search: true
+    fetch: true
+    maxResults: 5
+    userAgent: coridis/0.0.0
+    maxBytes: 2000000
+    timeoutMs: 20000
+    searchEndpoint: https://html.duckduckgo.com/html/
+```
+
+## 契约要点
+
+- 只有 `http` / `https`；其它 scheme 返回 `WebError('UNSUPPORTED_SCHEME')`。
+- 结果按 `maxBytes` 截断并标记 `truncated`；抓取不做 JS 渲染。
+- 工具结果始终带 `UNTRUSTED_NOTICE`，并且是 pure data，不触发任何后续动作。
+- provider 通过 `ctx.web.registerSearch/registerFetch` 挂载，随插件卸载。
+
+## 实现状态
+
+**未实现。** runtime 与两个 provider 的方法均抛出 `not implemented`，工具执行体同样抛出错误。

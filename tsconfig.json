@@ -1,0 +1,10 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/llm" },
+    { "path": "./packages/core" },
+    { "path": "./packages/fs" },
+    { "path": "./packages/web" },
+    { "path": "./apps/cli" }
+  ]
+}

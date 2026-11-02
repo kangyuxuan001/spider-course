@@ -1,0 +1,12 @@
+packages:
+  - packages/*
+  - apps/*
+
+# 与上游一致：项目内 TypeScript 允许 5.x/6.x，不允许 7.x。
+peerDependencyRules:
+  allowedVersions:
+    typescript: '>=5 <7'
+
+# pnpm 10+ 默认阻止依赖的 install/build 脚本；esbuild 需要下载平台二进制。
+allowBuilds:
+  esbuild: true
