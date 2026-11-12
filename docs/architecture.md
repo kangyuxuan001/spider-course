@@ -120,3 +120,5 @@ turn/end
 5. `core/agent.ts` + `core/agent-loop.ts`：step/turn 与工具调用闭环。
 6. `apps/cli` + `cordis.yml`：组合并启动 REPL。
 7. 持久化、权限、压缩、子 agent 等，按独立包加入。
+
+第 1–6 步已实现；第 7 步未开始。

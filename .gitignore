@@ -9,6 +9,7 @@ coverage/
 tmp/
 .DS_Store
 *.log
+.cordis/
 
 # project-local toolchain (Node + pnpm)
 .local/

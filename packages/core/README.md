@@ -38,4 +38,4 @@ Provider（LLM、fs、web）与具体工具不在本包；它们只通过 `ctx` 
 
 ## 实现状态
 
-**未实现。** 所有方法体为 `throw new Error('... is not implemented')`，类型与事件签名是待实现的契约。
+已实现内存会话、prompt 装配、工具注册/校验/执行与 turn/step 循环。会话不落盘；参数校验只覆盖当前工具用到的 JSON Schema 子集。

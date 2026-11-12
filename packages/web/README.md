@@ -39,4 +39,4 @@ Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及
 
 ## 实现状态
 
-**未实现。** runtime 与两个 provider 的方法均抛出 `not implemented`，工具执行体同样抛出错误。
+已实现 DuckDuckGo HTML 搜索、HTTP 抓取与 `web_search` / `web_fetch` 工具；结果带不可信内容提示。抓取不执行 JS，不解析站点结构。

@@ -34,4 +34,4 @@
 
 ## 实现状态
 
-**未实现。** `FileSystem` / `LocalFileSystem` 的方法返回 `FsError('NOT_IMPLEMENTED')`，`read` 工具的执行体抛出错误。
+已实现 `LocalFileSystem` 的 `readText` / `stat` / `list` 与 `read` 工具。路径限制在 `root` 内，越界和符号链接逃逸返回 `FsError('OUTSIDE_ROOT')`；文件按 UTF-8 读取并支持字节截断。无写入能力。

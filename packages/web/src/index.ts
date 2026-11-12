@@ -10,9 +10,9 @@
 import type { Context } from 'cordis'
 import z from 'schemastery'
 import { WebRuntime } from './web.ts'
-import { apply as applyHttpFetch } from './http-fetch.ts'
-import { apply as applyDuckDuckGo } from './search-duckduckgo.ts'
-import { apply as applyWebTools } from './tools.ts'
+import * as httpFetch from './http-fetch.ts'
+import * as duckduckgo from './search-duckduckgo.ts'
+import * as webTools from './tools.ts'
 import type { HttpFetchConfig } from './http-fetch.ts'
 import type { DuckDuckGoConfig } from './search-duckduckgo.ts'
 import type { WebToolsConfig } from './tools.ts'
@@ -45,14 +45,14 @@ export function apply(ctx: Context, config: Config): void {
   ctx.plugin(WebRuntime)
 
   if (config.search) {
-    ctx.plugin(applyDuckDuckGo, {
+    ctx.plugin(duckduckgo, {
       endpoint: config.searchEndpoint,
       maxResults: config.maxResults,
     } satisfies DuckDuckGoConfig)
   }
 
   if (config.fetch) {
-    ctx.plugin(applyHttpFetch, {
+    ctx.plugin(httpFetch, {
       userAgent: config.userAgent,
       maxBytes: config.maxBytes,
       timeoutMs: config.timeoutMs,
@@ -60,7 +60,7 @@ export function apply(ctx: Context, config: Config): void {
   }
 
   if (config.search || config.fetch) {
-    ctx.plugin(applyWebTools, {
+    ctx.plugin(webTools, {
       search: config.search,
       fetch: config.fetch,
       maxResults: config.maxResults,

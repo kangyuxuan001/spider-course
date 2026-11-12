@@ -69,21 +69,59 @@ declare module 'cordis' {
 export class SystemPrompt extends Service {
   static Config = SystemPromptConfig
 
-  constructor(ctx: Context, _config: SystemPromptConfig = {}) {
+  private readonly personaPrefix: string
+  private readonly sections = new Map<string, PromptSection>()
+  private readonly providers = new Set<ToolSchemaProvider>()
+
+  constructor(ctx: Context, config: SystemPromptConfig = {}) {
     super(ctx, 'systemPrompt')
+    this.personaPrefix = config.personaPrefix ?? 'You are a helpful software engineer assistant.'
   }
 
   /** 注册一段系统提示；返回精确的 disposer。 */
-  section(_section: PromptSection): () => void {
-    throw new Error('@coridis/core: SystemPrompt.section() is not implemented')
+  section(section: PromptSection): () => void {
+    if (this.sections.has(section.name)) {
+      throw new Error(`@coridis/core: prompt section '${section.name}' is already registered`)
+    }
+    this.sections.set(section.name, section)
+    this.ctx.emit('system-prompt/change')
+    return () => {
+      if (this.sections.get(section.name) === section) this.sections.delete(section.name)
+      this.ctx.emit('system-prompt/change')
+    }
   }
 
   /** 注册工具 schema 提供者；返回精确的 disposer。 */
-  tools(_provider: ToolSchemaProvider): () => void {
-    throw new Error('@coridis/core: SystemPrompt.tools() is not implemented')
+  tools(provider: ToolSchemaProvider): () => void {
+    this.providers.add(provider)
+    this.ctx.emit('system-prompt/change')
+    return () => {
+      this.providers.delete(provider)
+      this.ctx.emit('system-prompt/change')
+    }
   }
 
-  assemble(_context: AssembleContext = {}): Promise<PromptAssembly> {
-    throw new Error('@coridis/core: SystemPrompt.assemble() is not implemented')
+  async assemble(context: AssembleContext = {}): Promise<PromptAssembly> {
+    const registered = [...this.sections.values()].sort((a, b) => a.order - b.order)
+    const complete = registered.find((section) => section.complete)
+    const chosen = complete ? [complete] : registered
+    const sections: PromptSection[] = [
+      { name: 'persona', order: Number.NEGATIVE_INFINITY, text: this.personaPrefix },
+      ...chosen,
+    ]
+
+    let tools = [...this.providers].flatMap((provider) => provider(context))
+    if (context.toolNames) {
+      const allowed = new Set(context.toolNames)
+      tools = tools.filter((tool) => allowed.has(tool.name))
+    }
+
+    const text = sections
+      .map((section) => (typeof section.text === 'function' ? section.text(context) : section.text))
+      .filter(Boolean)
+      .join('\n\n')
+
+    const assembly: PromptAssembly = { sections, tools, text }
+    return this.ctx.waterfall('system-prompt/assemble', assembly, context, () => assembly)
   }
 }

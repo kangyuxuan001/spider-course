@@ -6,6 +6,7 @@
  * @module @coridis/core/session
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context, Service } from 'cordis'
 
 /** 一次会话的稳定标识。 */
@@ -136,29 +137,75 @@ export interface CreateSessionOptions {
   readonly seed?: readonly SessionEvent[]
 }
 
+class SessionImpl implements Session {
+  readonly events: SessionEvent[] = []
+
+  constructor(
+    readonly id: SessionId,
+    private readonly store: SessionStore,
+  ) {}
+
+  append(input: SessionEventInput): SessionEvent {
+    return this.store.append(this, input)
+  }
+}
+
 export class SessionStore extends Service {
+  private readonly sessions = new Map<string, SessionImpl>()
+
   constructor(ctx: Context) {
     super(ctx, 'sessions')
   }
 
-  create(_options: CreateSessionOptions = {}): Session {
-    throw new Error('@coridis/core: SessionStore.create() is not implemented')
+  create(options: CreateSessionOptions = {}): Session {
+    const session = new SessionImpl(randomUUID() as SessionId, this)
+    this.sessions.set(session.id, session)
+    for (const event of options.seed ?? []) {
+      const { seq: _seq, at: _at, ...input } = event
+      this.append(session, input)
+    }
+    this.ctx.emit('session/created', session)
+    return session
   }
 
-  open(_id: SessionId): Session {
-    throw new Error('@coridis/core: SessionStore.open() is not implemented')
+  open(id: SessionId): Session {
+    const session = this.sessions.get(id)
+    if (!session) throw new Error(`@coridis/core: unknown session '${id}'`)
+    return session
   }
 
   list(): readonly Session[] {
-    throw new Error('@coridis/core: SessionStore.list() is not implemented')
+    return [...this.sessions.values()]
   }
 
-  append(_session: Session, _event: SessionEventInput): SessionEvent {
-    throw new Error('@coridis/core: SessionStore.append() is not implemented')
+  append(session: Session, event: SessionEventInput): SessionEvent {
+    const impl = session as SessionImpl
+    const committed = { ...event, seq: impl.events.length + 1, at: Date.now() } as SessionEvent
+    impl.events.push(committed)
+    this.ctx.emit('session/event', impl, committed)
+    return committed
   }
 
   /** 从日志投影模型历史；实现必须是纯函数。 */
-  deriveMessages(_session: Session): readonly SessionMessage[] {
-    throw new Error('@coridis/core: SessionStore.deriveMessages() is not implemented')
+  deriveMessages(session: Session): readonly SessionMessage[] {
+    const messages: SessionMessage[] = []
+    for (const event of session.events) {
+      if (event.type === 'user/message' || event.type === 'assistant/message') {
+        messages.push(event.message)
+      } else if (event.type === 'tool/result') {
+        messages.push({
+          role: 'tool',
+          content: [
+            {
+              type: 'tool-result',
+              callId: event.callId,
+              content: event.content,
+              ...(event.isError ? { isError: true } : {}),
+            },
+          ],
+        })
+      }
+    }
+    return messages
   }
 }

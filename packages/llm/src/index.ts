@@ -10,7 +10,7 @@
 import { Context, Service } from 'cordis'
 import z from 'schemastery'
 import type { GenerateOptions, LlmProvider, StreamChunk } from './types.ts'
-import { apply as applyDeepSeek } from './deepseek.ts'
+import * as deepseek from './deepseek.ts'
 
 export const name = 'llm'
 
@@ -47,25 +47,39 @@ declare module 'cordis' {
 }
 
 export class LlmRuntime extends Service {
+  private readonly providers = new Map<string, LlmProvider>()
+
   constructor(ctx: Context) {
     super(ctx, 'llm')
   }
 
   /** 注册 provider；返回精确的 disposer。重名直接抛错。 */
-  register(_provider: LlmProvider): () => void {
-    throw new Error('@coridis/llm: LlmRuntime.register() is not implemented')
+  register(provider: LlmProvider): () => void {
+    if (this.providers.has(provider.id)) {
+      throw new Error(`@coridis/llm: provider '${provider.id}' is already registered`)
+    }
+    this.providers.set(provider.id, provider)
+    return () => {
+      if (this.providers.get(provider.id) === provider) this.providers.delete(provider.id)
+    }
   }
 
-  get(_id: string): LlmProvider | undefined {
-    throw new Error('@coridis/llm: LlmRuntime.get() is not implemented')
+  get(id: string): LlmProvider | undefined {
+    return this.providers.get(id)
   }
 
   list(): readonly LlmProvider[] {
-    throw new Error('@coridis/llm: LlmRuntime.list() is not implemented')
+    return [...this.providers.values()]
   }
 
-  stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
-    throw new Error('@coridis/llm: LlmRuntime.stream() is not implemented')
+  stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+    return this.ctx.waterfall('llm/stream', options, () => this.providerStream(options))
+  }
+
+  private async *providerStream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
+    const provider = this.providers.values().next().value
+    if (!provider) throw new Error('@coridis/llm: no provider registered')
+    yield* provider.stream(options)
   }
 }
 
@@ -74,7 +88,7 @@ export function apply(ctx: Context, config: Config): void {
 
   switch (config.provider) {
     case 'deepseek':
-      ctx.plugin(applyDeepSeek, {
+      ctx.plugin(deepseek, {
         apiKeyEnv: config.apiKeyEnv,
         baseUrl: config.baseUrl,
         model: config.model,

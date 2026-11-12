@@ -7,10 +7,12 @@
  * @module @coridis/core/agent-loop
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context, Service } from 'cordis'
 import z from 'schemastery'
 import type { Agent } from './agent.ts'
-import type { SessionEvent } from './session.ts'
+import type { ContentBlock, SessionEvent, SessionEventInput } from './session.ts'
+import type { ToolResult } from './tools.ts'
 
 export interface RunOptions {
   readonly signal?: AbortSignal
@@ -44,7 +46,11 @@ declare module 'cordis' {
      * 每轮开始前；返回的 text 作为本轮用户消息。
      * @mode waterfall
      */
-    'agent/prompt'(text: string, agent: Agent): string | Promise<string>
+    'agent/prompt'(
+      text: string,
+      agent: Agent,
+      next: () => string | Promise<string>,
+    ): string | Promise<string>
 
     /**
      * turn 结束（正常或截断）。
@@ -54,16 +60,133 @@ declare module 'cordis' {
   }
 }
 
+interface PendingToolCall {
+  callId: string
+  name: string
+  arguments: string
+}
+
 export class AgentLoop extends Service {
   static inject = ['sessions', 'systemPrompt', 'tools', 'llm', 'agents']
   static Config = AgentLoopConfig
 
-  constructor(ctx: Context, _config: AgentLoopConfig = {}) {
+  private readonly maxStepsPerTurn: number
+
+  constructor(ctx: Context, config: AgentLoopConfig = {}) {
     super(ctx, 'agentLoop')
+    this.maxStepsPerTurn = config.maxStepsPerTurn ?? 32
   }
 
   /** 运行一个 turn，返回本 turn 新增的事件。 */
-  run(_agent: Agent, _prompt: string, _options: RunOptions = {}): Promise<TurnResult> {
-    throw new Error('@coridis/core: AgentLoop.run() is not implemented')
+  async run(agent: Agent, prompt: string, options: RunOptions = {}): Promise<TurnResult> {
+    const session = agent.session
+    const signal = options.signal ?? new AbortController().signal
+    const turnId = randomUUID()
+    const maxSteps = options.maxSteps ?? agent.maxStepsPerTurn ?? this.maxStepsPerTurn
+    const events: SessionEvent[] = []
+    let steps = 0
+    let truncated = maxSteps <= 0
+    let pendingWork = false
+
+    const append = (input: SessionEventInput): SessionEvent => {
+      const event = this.ctx.sessions.append(session, input)
+      events.push(event)
+      return event
+    }
+
+    append({ type: 'turn/start', turnId })
+    const text = await this.ctx.waterfall('agent/prompt', prompt, agent, () => prompt)
+    append({ type: 'user/message', message: { role: 'user', content: [{ type: 'text', text }] } })
+
+    try {
+      while (steps < maxSteps) {
+        steps += 1
+        const stepId = randomUUID()
+        append({ type: 'step/start', stepId })
+
+        const assembly = await this.ctx.systemPrompt.assemble({ signal })
+        const messages = this.ctx.sessions.deriveMessages(session)
+        const calls = new Map<number, PendingToolCall>()
+        let assistantText = ''
+
+        for await (const chunk of this.ctx.llm.stream({
+          ...(agent.model ? { model: agent.model } : {}),
+          system: assembly.text,
+          messages,
+          tools: assembly.tools,
+          signal,
+        })) {
+          if (chunk.type === 'text-delta') {
+            assistantText += chunk.text
+          } else if (chunk.type === 'tool-call-delta') {
+            const call = calls.get(chunk.index) ?? { callId: '', name: '', arguments: '' }
+            if (chunk.callId) call.callId = chunk.callId
+            if (chunk.name) call.name = chunk.name
+            if (chunk.argumentsDelta) call.arguments += chunk.argumentsDelta
+            calls.set(chunk.index, call)
+          }
+        }
+
+        const content: ContentBlock[] = []
+        if (assistantText) content.push({ type: 'text', text: assistantText })
+        const toolCalls = [...calls.entries()]
+          .sort(([a], [b]) => a - b)
+          .map(([index, call]) => ({ ...call, callId: call.callId || `call-${stepId}-${index}` }))
+          .filter((call) => call.name)
+        for (const call of toolCalls) {
+          content.push({
+            type: 'tool-call',
+            callId: call.callId,
+            name: call.name,
+            arguments: call.arguments,
+          })
+        }
+        append({ type: 'assistant/message', message: { role: 'assistant', content } })
+        for (const call of toolCalls) {
+          append({ type: 'tool/call', callId: call.callId, name: call.name, arguments: call.arguments })
+        }
+
+        if (!toolCalls.length) {
+          pendingWork = false
+          append({ type: 'step/end', stepId })
+          break
+        }
+
+        for (const call of toolCalls) {
+          let result: ToolResult
+          try {
+            let args: unknown
+            try {
+              args = call.arguments ? JSON.parse(call.arguments) : {}
+            } catch {
+              throw new Error(`invalid JSON arguments for tool '${call.name}'`)
+            }
+            result = await this.ctx.tools.execute(call.name, args, {
+              signal,
+              callId: call.callId,
+              agent,
+            })
+          } catch (error) {
+            result = { content: error instanceof Error ? error.message : String(error), isError: true }
+          }
+          append({
+            type: 'tool/result',
+            callId: call.callId,
+            content: result.content,
+            isError: result.isError ?? false,
+          })
+        }
+
+        pendingWork = true
+        append({ type: 'step/end', stepId })
+      }
+      if (pendingWork) truncated = true
+    } finally {
+      append({ type: 'turn/end', turnId })
+      const result: TurnResult = { turnId, steps, events, truncated }
+      this.ctx.emit('agent/turn-end', agent, result)
+    }
+
+    return { turnId, steps, events, truncated }
   }
 }

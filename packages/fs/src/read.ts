@@ -43,18 +43,25 @@ export const ReadTool = {
   name,
   inject,
   Config: ReadToolConfig,
-  apply(ctx: Context, _config: ReadToolConfig): void {
+  apply(ctx: Context, config: ReadToolConfig): void {
     ctx.effect(() =>
       ctx.tools.register({
         name: schema.name,
         description: schema.description,
         parameters,
-        async execute() {
-          throw new Error('@coridis/fs: read tool is not implemented')
+        async execute(context, args) {
+          const path = (args as { path?: unknown } | null | undefined)?.path
+          if (typeof path !== 'string') {
+            throw new Error('argument "path" must be a string')
+          }
+          return ctx.fs.readText(
+            { path },
+            { maxBytes: config.maxBytes, signal: context.signal },
+          )
         },
         output: {
-          render() {
-            throw new Error('@coridis/fs: read tool is not implemented')
+          render(result) {
+            return result.truncated ? `${result.text}\n\n[truncated]` : result.text
           },
         },
       }),

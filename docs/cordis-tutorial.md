@@ -7,7 +7,7 @@
 
 两条路径共用一个 `FetchPool`，因此并发上限、取消和错误处理只实现一次。最终结构是三个子插件加一行配置。
 
-> 本文的 Cordis 指底层插件框架；示例按本仓库 `@coridis/core`、`@coridis/web` 的接口契约编写。当前 `ctx.web` 的 provider 仍是骨架，完成 provider 后这些代码即可接入。
+> 本文的 Cordis 指底层插件框架；示例按本仓库 `@coridis/core`、`@coridis/web` 的接口编写。`ctx.web` 已有 DuckDuckGo 搜索与 HTTP 抓取 provider，示例可以接入。
 
 ## 1. 最小插件
 
@@ -265,4 +265,4 @@ await fiber.dispose()
 
 本例只演示结构，不包含 URL 去重、持久化、指数退避、`ETag` / `Last-Modified` 条件请求和按域名限流。真实采集需要把这些策略加到 `FetchPool` 或 `ctx.web` provider，而不是加到 agent loop。
 
-同时，当前仓库的 `ctx.web` 仍是骨架；在 provider 实现 `search()` 和 `fetch()` 之前，示例只能完成装配与生命周期验证。
+仓库现有的 `ctx.web` 已实现 `search()` 和 `fetch()`；示例可以直接替换为真实 provider，但去重、退避与限流仍需自行补上。

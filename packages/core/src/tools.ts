@@ -87,37 +87,156 @@ declare module 'cordis' {
   }
 }
 
+interface ToolEntry {
+  readonly definition: ToolDefinition
+  readonly options: ToolRegistrationOptions
+}
+
+function checkType(name: string, schema: JsonSchema, value: unknown): void {
+  if (value === undefined || value === null) {
+    if (schema.type && schema.type !== 'null') throw new Error(`argument "${name}" must be ${schema.type}`)
+    return
+  }
+  switch (schema.type) {
+    case 'string':
+      if (typeof value !== 'string') throw new Error(`argument "${name}" must be a string`)
+      break
+    case 'number':
+      if (typeof value !== 'number') throw new Error(`argument "${name}" must be a number`)
+      break
+    case 'integer':
+      if (!Number.isInteger(value)) throw new Error(`argument "${name}" must be an integer`)
+      break
+    case 'boolean':
+      if (typeof value !== 'boolean') throw new Error(`argument "${name}" must be a boolean`)
+      break
+    case 'array':
+      if (!Array.isArray(value)) throw new Error(`argument "${name}" must be an array`)
+      break
+    case 'object':
+      if (typeof value !== 'object' || Array.isArray(value)) {
+        throw new Error(`argument "${name}" must be an object`)
+      }
+      break
+  }
+}
+
+function validateArgs(schema: JsonSchema, args: unknown): unknown {
+  if (schema.type !== 'object') return args
+  if (typeof args !== 'object' || args === null || Array.isArray(args)) {
+    throw new Error('tool arguments must be an object')
+  }
+  const record = args as Record<string, unknown>
+  for (const key of schema.required ?? []) {
+    if (!(key in record)) throw new Error(`missing required argument "${key}"`)
+  }
+  for (const [key, value] of Object.entries(record)) {
+    const property = schema.properties?.[key]
+    if (!property) {
+      if (schema.additionalProperties === false) throw new Error(`unexpected argument "${key}"`)
+      continue
+    }
+    checkType(key, property, value)
+  }
+  return args
+}
+
 export class ToolsService extends Service {
   static inject = ['systemPrompt']
+
+  private readonly tools = new Map<string, ToolEntry>()
 
   constructor(ctx: Context) {
     super(ctx, 'tools')
   }
 
   /** 注册工具；返回精确的 disposer。重名直接抛错。 */
-  register(_definition: ToolDefinition, _options: ToolRegistrationOptions = {}): () => void {
-    throw new Error('@coridis/core: ToolsService.register() is not implemented')
+  register<Value>(definition: ToolDefinition<Value>, options: ToolRegistrationOptions = {}): () => void {
+    if (this.tools.has(definition.name)) {
+      throw new Error(`@coridis/core: tool '${definition.name}' is already registered`)
+    }
+    // 注册表只需要类型无关的工具形状；执行时 Value 由各自的 output 闭环。
+    const entry: ToolEntry = { definition: definition as ToolDefinition, options }
+    this.tools.set(definition.name, entry)
+    this.ctx.emit('tools/change')
+    return () => {
+      if (this.tools.get(definition.name) === entry) this.tools.delete(definition.name)
+      this.ctx.emit('tools/change')
+    }
   }
 
-  unregister(_name: string): void {
-    throw new Error('@coridis/core: ToolsService.unregister() is not implemented')
+  unregister(name: string): void {
+    if (this.tools.delete(name)) this.ctx.emit('tools/change')
   }
 
-  get(_name: string): RegisteredTool | undefined {
-    throw new Error('@coridis/core: ToolsService.get() is not implemented')
+  get(name: string): RegisteredTool | undefined {
+    const entry = this.tools.get(name)
+    if (!entry) return undefined
+    return {
+      definition: entry.definition,
+      schema: {
+        name: entry.definition.name,
+        description: entry.definition.description,
+        parameters: entry.definition.parameters,
+      },
+      active: true,
+    }
   }
 
-  list(_context: ToolActivationContext = {}): readonly RegisteredTool[] {
-    throw new Error('@coridis/core: ToolsService.list() is not implemented')
+  list(context: ToolActivationContext = {}): readonly RegisteredTool[] {
+    const result: RegisteredTool[] = []
+    for (const entry of this.tools.values()) {
+      if (entry.options.when && !entry.options.when(context)) continue
+      result.push({
+        definition: entry.definition,
+        schema: {
+          name: entry.definition.name,
+          description: entry.definition.description,
+          parameters: entry.definition.parameters,
+        },
+        active: true,
+      })
+    }
+    return result
   }
 
   /** 交给 provider 的 schema，只包含本 step 准入的工具。 */
-  schemas(_context: ToolActivationContext = {}): readonly ToolSchema[] {
-    throw new Error('@coridis/core: ToolsService.schemas() is not implemented')
+  schemas(context: ToolActivationContext = {}): readonly ToolSchema[] {
+    return this.list(context).map((tool) => tool.schema)
   }
 
   /** 执行一次调用：校验参数 → pre-execute → execute → post-execute。 */
-  execute(_name: string, _args: unknown, _context: ToolExecutionContext): Promise<ToolResult> {
-    throw new Error('@coridis/core: ToolsService.execute() is not implemented')
+  async execute(name: string, args: unknown, context: ToolExecutionContext): Promise<ToolResult> {
+    const entry = this.tools.get(name)
+    if (!entry) throw new Error(`@coridis/core: unknown tool '${name}'`)
+
+    const validated = validateArgs(entry.definition.parameters, args)
+    const call = await this.ctx.waterfall(
+      'tools/pre-execute',
+      { definition: entry.definition, args: validated },
+      context,
+      async () => ({ definition: entry.definition, args: validated }),
+    )
+
+    let result: ToolResult
+    try {
+      const signal = call.definition.timeoutMs
+        ? AbortSignal.any([context.signal, AbortSignal.timeout(call.definition.timeoutMs)])
+        : context.signal
+      const value = await call.definition.execute({ ...context, signal }, call.args)
+      result = {
+        content: call.definition.output.render(value),
+        ...(call.definition.output.presentationMeta
+          ? { presentationMeta: call.definition.output.presentationMeta(value) }
+          : {}),
+      }
+    } catch (error) {
+      result = {
+        content: error instanceof Error ? error.message : String(error),
+        isError: true,
+      }
+    }
+
+    return this.ctx.waterfall('tools/post-execute', result, call, context, async () => result)
   }
 }

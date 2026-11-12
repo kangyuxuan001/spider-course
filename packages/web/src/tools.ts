@@ -13,6 +13,7 @@ import z from 'schemastery'
 import type {} from '@coridis/core'
 import type { JsonSchema } from '@coridis/llm'
 import { withUntrustedNotice } from './trust.ts'
+import type { WebFetchResult, WebSearchResult } from './types.ts'
 
 export const name = 'tool-web'
 
@@ -61,12 +62,30 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
           'Search the web and return titles, URLs and snippets. Use web_fetch to read a result.',
         ),
         parameters: searchParameters,
-        async execute() {
-          throw new Error('@coridis/web: web_search tool is not implemented')
+        async execute(context, args) {
+          const { query, limit } = (args ?? {}) as { query?: unknown; limit?: unknown }
+          if (typeof query !== 'string' || !query) throw new Error('argument "query" must be a string')
+          if (limit !== undefined && (typeof limit !== 'number' || !Number.isInteger(limit))) {
+            throw new Error('argument "limit" must be an integer')
+          }
+          return ctx.web.search({
+            query,
+            ...(typeof limit === 'number' ? { limit } : {}),
+            signal: context.signal,
+          })
         },
         output: {
-          render() {
-            throw new Error('@coridis/web: web_search tool is not implemented')
+          render(result: WebSearchResult) {
+            if (!result.sources.length) return withUntrustedNotice(`No results for "${result.query}".`)
+            return withUntrustedNotice(
+              result.sources
+                .map((source, index) => {
+                  const lines = [`${index + 1}. ${source.title}`, `   ${source.url}`]
+                  if (source.snippet) lines.push(`   ${source.snippet}`)
+                  return lines.join('\n')
+                })
+                .join('\n\n'),
+            )
           },
         },
       }),
@@ -81,12 +100,16 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
           'Fetch an absolute http(s) URL and return its main text content.',
         ),
         parameters: fetchParameters,
-        async execute() {
-          throw new Error('@coridis/web: web_fetch tool is not implemented')
+        async execute(context, args) {
+          const { url } = (args ?? {}) as { url?: unknown }
+          if (typeof url !== 'string' || !url) throw new Error('argument "url" must be a string')
+          return ctx.web.fetch({ url, signal: context.signal })
         },
         output: {
-          render() {
-            throw new Error('@coridis/web: web_fetch tool is not implemented')
+          render(result: WebFetchResult) {
+            const header = result.title ? `${result.title}\n${result.url}` : result.url
+            const body = `${header}\n\n${result.text}${result.truncated ? '\n\n[truncated]' : ''}`
+            return withUntrustedNotice(body)
           },
         },
       }),

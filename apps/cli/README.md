@@ -9,16 +9,17 @@ kind: "package-reference"
 
 提供 `coridis` 可执行文件。它读取一份普通 Cordis 配置（默认仓库根的 `cordis.yml`），加载其中的插件行，创建一个 agent 并驱动对话。没有 profile、bundle patch 或隐式覆盖。
 
-## 计划中的用法
+## 用法
 
 ```sh
-npm run coridis -- "总结 https://example.com"
-npm run coridis -- --model deepseek-reasoner "解释 packages/core/src/tools.ts"
-npm run coridis -- --config ./my.yml "换个组合跑"
-npm run coridis -- --dump-config
+pnpm coridis "总结 https://example.com"
+pnpm coridis --model deepseek-reasoner "解释 packages/core/src/tools.ts"
+pnpm coridis --config ./my.yml "换个组合跑"
+pnpm coridis --dump-config
+pnpm coridis            # 无 prompt 时进入 REPL，输入 exit / quit 退出
 ```
 
-`npm run coridis` 通过 `tsx` 直接运行源码；先 `npm run build` 再执行一次 `npm install`，也可以使用 `node_modules/.bin/coridis`。
+`pnpm coridis` 通过 `tsx` 直接运行源码；配置中的 `@coridis/*` 由 loader 按 package exports 解析到 `lib/`，所以修改包源码后要先 `pnpm build`。
 
 ## 启动流程
 
@@ -37,4 +38,4 @@ npm run coridis -- --dump-config
 
 ## 实现状态
 
-骨架。`parseArgs()`、`boot()`、`dumpConfig()` 均抛 `not implemented`；`bin.ts` 只做错误兜底。
+可用。支持一次性 prompt、REPL、`--model` 覆盖、`--config` 与 `--dump-config`；第一次 `SIGINT` 中止当前 turn。尚无跨进程会话持久化，退出后会话即丢失。

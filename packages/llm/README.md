@@ -34,4 +34,4 @@ LLM seam。`ctx.llm` 持有 provider 注册表，向上提供统一的流式接�
 
 ## 实现状态
 
-**未实现。** `LlmRuntime` 与 `DeepSeekProvider` 的方法均抛出 `not implemented`。
+已实现 DeepSeek 的 OpenAI 兼容流式调用（文本与 tool-call 增量）。未实现重试、退避与多 provider 路由；这些应通过 `llm/stream` 监听器或新 provider 加入。

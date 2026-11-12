@@ -2,7 +2,7 @@
 
 一个基于 [Cordis](https://github.com/cordiverse/cordis) 的最小 agent harness，架构风格对齐 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)，但按其领域合并成了 4 个包。
 
-> **状态：仅骨架。** 所有 `apply()`、`Service` 方法和 provider 都只有类型契约与 `not implemented` 占位，项目尚不可运行。实现顺序见 [docs/architecture.md](docs/architecture.md#实现顺序)。
+> **状态：M0 可运行。** 单轮对话与 `read` / `web_search` / `web_fetch` 工具已接通；会话仅在内存中，尚无持久化、权限与压缩。后续范围见 [docs/architecture.md](docs/architecture.md#实现顺序)。
 >
 > 产品目标与首期范围见 [docs/product-requirements.md](docs/product-requirements.md)。
 
@@ -75,25 +75,24 @@
 | | `http-fetch.ts` / `search-duckduckgo.ts` | provider |
 | | `tools.ts` | 工具 `web_search` / `web_fetch` |
 
-## 快速开始（骨架完成后）
+## 快速开始
 
 ```sh
 cp .env.example .env # 填入 DEEPSEEK_API_KEY；coridis 启动时自动读取
-npm install          # 依赖装在项目根目录的 node_modules
-npm run build        # tsc -b，产出各包的 lib/
+pnpm install
+pnpm build           # loader 按 package exports 加载插件，必须先产出 lib/
 
-npm run coridis -- "总结 https://example.com 的内容"
+pnpm coridis "总结 https://example.com 的内容"
+pnpm coridis                        # 无 prompt 时进入 REPL
 
-npm test             # vitest
-npm run lint         # oxlint
-npm run typecheck    # 只做类型检查
+pnpm test            # vitest
+pnpm lint            # oxlint
+pnpm typecheck       # 只做类型检查
 ```
 
-`npm run coridis` 直接用 `tsx` 运行 `apps/cli/src/bin.ts`，不依赖先 build。构建后 `npm install` 会生成 `node_modules/.bin/coridis`，也可以直接运行它。
+`pnpm coridis` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。
 
-> `.npmrc` 里设置了 `legacy-peer-deps=true`：npm 10.8.x 的 arborist 在解析 vitest 4 的 optional peer 时会崩溃。本仓库的 peer 依赖都同时声明在对应包的 `devDependencies` 中，关闭自动 peer 安装不影响运行。
-
-目前执行上面的命令只会得到 "not implemented" 错误，这是预期状态。
+> 本仓库用 pnpm workspace；`.npmrc` 中的 `legacy-peer-deps=true` 只为兼容 npm 解析 vitest 的 optional peer，不影响 pnpm。
 
 ## 非目标（当前阶段）
 

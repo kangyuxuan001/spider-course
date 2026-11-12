@@ -172,7 +172,7 @@ status      confirmed / inferred / disputed / unknown
 
 | 阶段 | 目标 |
 |---|---|
-| M0 | 现有骨架：Cordis 插件、agent loop、工具与 provider 契约 |
+| M0 | 已完成：可运行的 Cordis 插件组合，单轮对话与 `read` / `web_search` / `web_fetch` 工具闭环 |
 | M1 | 单轮研究闭环：搜索、抓取、抽取、去重、带引用的清单/报告 |
 | M2 | 事件与归因：事件时间线、证据链、交叉验证、置信度 |
 | M3 | 模糊需求与定制交付：任务澄清、schema 校验、多格式输出 |

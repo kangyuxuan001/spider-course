@@ -7,6 +7,7 @@
  * @module @coridis/core/agent
  */
 
+import { randomUUID } from 'node:crypto'
 import { Context, Service } from 'cordis'
 import type { Session } from './session.ts'
 
@@ -48,23 +49,36 @@ declare module 'cordis' {
 export class AgentRegistry extends Service {
   static inject = ['sessions']
 
+  private readonly agents = new Map<string, Agent>()
+
   constructor(ctx: Context) {
     super(ctx, 'agents')
   }
 
-  create(_options: AgentOptions): Agent {
-    throw new Error('@coridis/core: AgentRegistry.create() is not implemented')
+  create(options: AgentOptions): Agent {
+    const agent: Agent = {
+      id: randomUUID() as AgentId,
+      session: options.session,
+      model: options.model,
+      maxStepsPerTurn: options.maxStepsPerTurn,
+    }
+    this.agents.set(agent.id, agent)
+    this.ctx.emit('agent/created', agent)
+    return agent
   }
 
-  get(_id: AgentId): Agent | undefined {
-    throw new Error('@coridis/core: AgentRegistry.get() is not implemented')
+  get(id: AgentId): Agent | undefined {
+    return this.agents.get(id)
   }
 
   list(): readonly Agent[] {
-    throw new Error('@coridis/core: AgentRegistry.list() is not implemented')
+    return [...this.agents.values()]
   }
 
-  dispose(_id: AgentId): void {
-    throw new Error('@coridis/core: AgentRegistry.dispose() is not implemented')
+  dispose(id: AgentId): void {
+    const agent = this.agents.get(id)
+    if (!agent) return
+    this.agents.delete(id)
+    this.ctx.emit('agent/disposed', agent)
   }
 }
