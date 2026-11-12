@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 780" width="1400" height="780" role="img" aria-labelledby="title desc">
+  <title id="title">src/core/session 内部文件依赖图</title>
+  <desc id="desc">9 个 TypeScript 文件的依赖关系：index.ts 为入口并重导出其余模块；types.ts 为类型根；preparation.ts 仅以类型引用 index.ts。实线为值导入或未标记 type 的重导出，虚线为类型依赖。</desc>
+
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrow-value" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#3b6fd4"/>
+    </marker>
+    <marker id="arrow-type" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#8b95a7"/>
+    </marker>
+  </defs>
+
+  <rect width="1400" height="780" fill="#ffffff"/>
+
+  <!-- 标题与图例 -->
+  <g font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">
+    <text x="40" y="42" font-size="16" font-weight="600" fill="#1e293b">src/core/session 内部文件依赖图</text>
+    <line x1="40" y1="70" x2="100" y2="70" stroke="#3b6fd4" stroke-width="1.8"/>
+    <text x="112" y="74" font-size="12" fill="#475569">实线：值导入 / 未标记 type 的重导出</text>
+    <line x1="40" y1="96" x2="100" y2="96" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5"/>
+    <text x="112" y="100" font-size="12" fill="#475569">虚线：类型依赖（import type / export type）</text>
+    <text x="40" y="124" font-size="12" fill="#64748b">箭头由依赖方指向被依赖方。</text>
+  </g>
+
+  <!-- 依赖边 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- index → 第一层 -->
+    <path d="M 630 134 C 560 200, 350 230, 185 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 655 134 C 610 205, 500 240, 391 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 680 134 C 670 190, 620 240, 597 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 720 134 C 730 190, 780 240, 803 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 770 134 C 840 200, 940 240, 1009 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- index → 第二层：穿过第一层间隙 -->
+    <path d="M 640 134 C 560 170, 494 200, 494 260 L 494 520 C 494 550, 470 560, 440 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 700 134 L 700 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 760 134 C 840 170, 906 200, 906 260 L 906 520 C 906 550, 930 560, 960 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- preparation → index：类型引用 -->
+    <path d="M 1040 300 C 1100 240, 1150 150, 802 120" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+
+    <!-- 第一层 → 第二层 -->
+    <path d="M 150 364 C 220 450, 330 520, 410 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 200 364 C 260 470, 450 530, 650 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 340 364 C 380 450, 550 530, 670 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 420 364 C 560 470, 800 540, 940 580" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 580 364 C 590 450, 640 530, 690 580" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 800 364 C 780 450, 750 530, 710 580" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+
+    <!-- 第二层内部 -->
+    <path d="M 530 617 H 610" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+  </g>
+
+  <!-- 节点 -->
+  <g font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">
+    <!-- index.ts -->
+    <g filter="url(#shadow)">
+      <rect x="600" y="60" width="200" height="74" rx="10" fill="#eef4ff" stroke="#6b8fe8" stroke-width="2"/>
+    </g>
+    <text x="700" y="90" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b"
+          font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">index.ts</text>
+    <text x="700" y="112" text-anchor="middle" font-size="12" fill="#64748b">Session · SessionStore 入口</text>
+
+    <!-- 第一层 -->
+    <g font-size="12.5">
+      <g filter="url(#shadow)">
+        <rect x="95" y="300" width="180" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="185" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">fork.ts</text>
+      <text x="185" y="348" text-anchor="middle" font-size="12" fill="#64748b">fork 种子构造</text>
+
+      <g filter="url(#shadow)">
+        <rect x="301" y="300" width="180" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="391" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">surface.ts</text>
+      <text x="391" y="348" text-anchor="middle" font-size="12" fill="#64748b">表面折叠与消息投影</text>
+
+      <g filter="url(#shadow)">
+        <rect x="507" y="300" width="180" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="597" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">request-header.ts</text>
+      <text x="597" y="348" text-anchor="middle" font-size="12" fill="#64748b">请求头折叠</text>
+
+      <g filter="url(#shadow)">
+        <rect x="713" y="300" width="180" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="803" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">tool-history.ts</text>
+      <text x="803" y="348" text-anchor="middle" font-size="12" fill="#64748b">工具历史投影</text>
+
+      <g filter="url(#shadow)">
+        <rect x="919" y="300" width="180" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="1009" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">preparation.ts</text>
+      <text x="1009" y="348" text-anchor="middle" font-size="12" fill="#64748b">未发布 Session 生命周期</text>
+    </g>
+
+    <!-- 第二层 -->
+    <g font-size="13">
+      <g filter="url(#shadow)">
+        <rect x="350" y="580" width="180" height="74" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="440" y="610" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">repair.ts</text>
+      <text x="440" y="631" text-anchor="middle" font-size="12" fill="#64748b">未完成调用恢复</text>
+
+      <g filter="url(#shadow)">
+        <rect x="610" y="580" width="180" height="74" rx="9" fill="#effaf3" stroke="#4e9f6e" stroke-width="2"/>
+      </g>
+      <text x="700" y="610" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">types.ts</text>
+      <text x="700" y="631" text-anchor="middle" font-size="12" fill="#64748b">事件词汇与类型根</text>
+
+      <g filter="url(#shadow)">
+        <rect x="870" y="580" width="180" height="74" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="960" y="610" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace" font-size="12.5">known-event-types.ts</text>
+      <text x="960" y="631" text-anchor="middle" font-size="12" fill="#64748b">已知事件类型集合</text>
+    </g>
+  </g>
+
+  <!-- 底部说明 -->
+  <text x="40" y="750" font-size="12" fill="#64748b"
+        font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">index.ts 重导出其余模块并持有 SessionStore；preparation.ts 仅以类型引用 index.ts（虚线），index.ts 对它是重量导出（实线），不构成运行时循环。</text>
+</svg>

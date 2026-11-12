@@ -3,6 +3,8 @@
 一个基于 [Cordis](https://github.com/cordiverse/cordis) 的最小 agent harness，架构风格对齐 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)，但按其领域合并成了 4 个包。
 
 > **状态：仅骨架。** 所有 `apply()`、`Service` 方法和 provider 都只有类型契约与 `not implemented` 占位，项目尚不可运行。实现顺序见 [docs/architecture.md](docs/architecture.md#实现顺序)。
+>
+> 产品目标与首期范围见 [docs/product-requirements.md](docs/product-requirements.md)。
 
 ## 目标
 
@@ -30,7 +32,9 @@
 ├── apps/
 │   └── cli/                  # coridis 可执行入口
 ├── docs/
-│   └── architecture.md       # 架构总览
+│   ├── architecture.md        # 架构总览
+│   ├── cordis-tutorial.md     # Cordis 案例教程
+│   └── product-requirements.md # 产品需求
 ├── packages/
 │   ├── core/                 # 会话 / prompt / 工具 / agent / loop
 │   │   └── src/
@@ -43,7 +47,13 @@
 │   ├── llm/                  # LLM seam + DeepSeek provider
 │   ├── fs/                   # fs seam + 本地 provider + read 工具
 │   └── web/                  # web seam + fetch/search provider + web 工具
+├── src/
+│   ├── attachment/           # DSH attachment seam 参考副本（尚未接入构建）
+│   └── core/                 # DSH core + llm 参考副本（尚未接入构建）
 ├── tests/                    # 跨包契约测试
+├── .env.example              # 环境变量模板（复制为 .env）
+├── .node-version             # 项目内 Node 版本
+├── .npmrc                    # npm peer 解析兼容
 └── cordis.yml                # 默认组合
 ```
 
@@ -68,10 +78,11 @@
 ## 快速开始（骨架完成后）
 
 ```sh
+cp .env.example .env # 填入 DEEPSEEK_API_KEY；coridis 启动时自动读取
 npm install          # 依赖装在项目根目录的 node_modules
 npm run build        # tsc -b，产出各包的 lib/
 
-DEEPSEEK_API_KEY=... npm run coridis -- "总结 https://example.com 的内容"
+npm run coridis -- "总结 https://example.com 的内容"
 
 npm test             # vitest
 npm run lint         # oxlint

@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 760" width="1440" height="760" role="img" aria-labelledby="title desc">
+  <title id="title">src/core/llm 内部文件依赖图</title>
+  <desc id="desc">11 个 TypeScript 文件的依赖关系：index.ts 为入口，导入并重导出其余模块；types.ts 与 message.ts 以类型互相引用。实线为值导入或未标记 type 的重导出，虚线为类型依赖。</desc>
+
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+    <marker id="arrow-value" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#3b6fd4"/>
+    </marker>
+    <marker id="arrow-type" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#8b95a7"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="760" fill="#ffffff"/>
+
+  <!-- 标题与图例 -->
+  <g font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">
+    <text x="40" y="42" font-size="16" font-weight="600" fill="#1e293b">src/core/llm 内部文件依赖图</text>
+    <line x1="40" y1="70" x2="100" y2="70" stroke="#3b6fd4" stroke-width="1.8"/>
+    <text x="112" y="74" font-size="12" fill="#475569">实线：值导入 / 未标记 type 的重导出</text>
+    <line x1="40" y1="96" x2="100" y2="96" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5"/>
+    <text x="112" y="100" font-size="12" fill="#475569">虚线：类型依赖（import type / export type）</text>
+    <text x="40" y="124" font-size="12" fill="#64748b">箭头由依赖方指向被依赖方；双箭头表示类型互引。</text>
+  </g>
+
+  <!-- 依赖边 -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- index → 第一层 -->
+    <path d="M 655 134 C 560 205, 440 245, 360 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 680 134 C 650 200, 570 245, 540 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 705 134 C 705 190, 715 245, 720 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 735 134 C 770 200, 850 245, 900 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 765 134 C 860 205, 990 240, 1080 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 800 134 C 950 200, 1160 230, 1260 300" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- index → 第二层：穿过第一层间隙 -->
+    <path d="M 645 134 C 540 180, 270 200, 270 270 L 270 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 670 134 C 600 180, 450 200, 450 270 L 450 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 700 134 C 680 180, 630 200, 630 270 L 630 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 745 134 C 780 180, 810 200, 810 270 L 810 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- 第一层 → 第二层 -->
+    <path d="M 340 364 C 300 450, 270 490, 270 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 380 364 C 400 450, 450 490, 450 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 420 364 C 500 460, 630 490, 630 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 520 364 C 490 450, 450 490, 450 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 560 364 C 580 450, 630 490, 630 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 680 364 C 600 460, 270 500, 270 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 700 364 C 640 460, 450 500, 450 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 720 364 C 720 460, 700 500, 630 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 880 364 C 760 470, 450 500, 450 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 900 364 C 820 460, 700 510, 630 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 1060 364 C 850 480, 450 510, 450 560" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 1090 364 C 1000 460, 870 520, 810 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+    <path d="M 1260 364 C 1100 460, 900 530, 810 560" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- 第一层内部 -->
+    <path d="M 820 332 H 803" stroke="#3b6fd4" stroke-width="1.8" marker-end="url(#arrow-value)"/>
+
+    <!-- 第二层内部 -->
+    <path d="M 341 595 H 379" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-start="url(#arrow-type)" marker-end="url(#arrow-type)"/>
+    <path d="M 529 595 H 561" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+    <path d="M 270 630 C 350 700, 550 700, 630 630" stroke="#8b95a7" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#arrow-type)"/>
+  </g>
+
+  <!-- 边标签 -->
+  <g font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif"
+     font-size="12" fill="#5b6472" text-anchor="middle"
+     paint-order="stroke" stroke="#ffffff" stroke-width="4" stroke-linejoin="round">
+    <text x="360" y="548">类型互引</text>
+    <text x="450" y="690">类型引用</text>
+  </g>
+
+  <!-- 节点 -->
+  <g font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">
+    <!-- index.ts -->
+    <g filter="url(#shadow)">
+      <rect x="615" y="60" width="210" height="74" rx="10" fill="#eef4ff" stroke="#6b8fe8" stroke-width="2"/>
+    </g>
+    <text x="720" y="90" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b"
+          font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">index.ts</text>
+    <text x="720" y="112" text-anchor="middle" font-size="12" fill="#64748b">LLM 服务入口 · 汇总重导出</text>
+
+    <!-- 第一层 -->
+    <g font-size="12.5">
+      <g filter="url(#shadow)">
+        <rect x="280" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="360" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">content.ts</text>
+      <text x="360" y="348" text-anchor="middle" font-size="12" fill="#64748b">内容与附件辅助</text>
+
+      <g filter="url(#shadow)">
+        <rect x="460" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="540" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">call-config.ts</text>
+      <text x="540" y="348" text-anchor="middle" font-size="12" fill="#64748b">调用配置</text>
+
+      <g filter="url(#shadow)">
+        <rect x="640" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="720" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">assembler.ts</text>
+      <text x="720" y="348" text-anchor="middle" font-size="12" fill="#64748b">增量消息装配</text>
+
+      <g filter="url(#shadow)">
+        <rect x="820" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="900" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace" font-size="12">assistant-stream.ts</text>
+      <text x="900" y="348" text-anchor="middle" font-size="12" fill="#64748b">流记录编解码</text>
+
+      <g filter="url(#shadow)">
+        <rect x="1000" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="1080" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace" font-size="12">adapter-failure.ts</text>
+      <text x="1080" y="348" text-anchor="middle" font-size="12" fill="#64748b">适配器失败规范化</text>
+
+      <g filter="url(#shadow)">
+        <rect x="1180" y="300" width="160" height="64" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="1260" y="328" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">retry-policy.ts</text>
+      <text x="1260" y="348" text-anchor="middle" font-size="12" fill="#64748b">重试策略</text>
+    </g>
+
+    <!-- 第二层 -->
+    <g font-size="13">
+      <g filter="url(#shadow)">
+        <rect x="200" y="560" width="140" height="70" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="270" y="590" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">message.ts</text>
+      <text x="270" y="611" text-anchor="middle" font-size="12" fill="#64748b">消息值与构造</text>
+
+      <g filter="url(#shadow)">
+        <rect x="380" y="560" width="140" height="70" rx="9" fill="#effaf3" stroke="#4e9f6e" stroke-width="2"/>
+      </g>
+      <text x="450" y="590" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">types.ts</text>
+      <text x="450" y="611" text-anchor="middle" font-size="12" fill="#64748b">流式与内容词汇</text>
+
+      <g filter="url(#shadow)">
+        <rect x="560" y="560" width="140" height="70" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="630" y="590" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">brand.ts</text>
+      <text x="630" y="611" text-anchor="middle" font-size="12" fill="#64748b">branded id</text>
+
+      <g filter="url(#shadow)">
+        <rect x="740" y="560" width="140" height="70" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      </g>
+      <text x="810" y="590" text-anchor="middle" font-weight="600" fill="#1e293b" font-family="'JetBrains Mono','SFMono-Regular',Consolas,monospace">error.ts</text>
+      <text x="810" y="611" text-anchor="middle" font-size="12" fill="#64748b">错误基类与错误码</text>
+    </g>
+  </g>
+
+  <!-- 底部说明 -->
+  <text x="40" y="740" font-size="12" fill="#64748b"
+        font-family="'Noto Sans SC','Noto Sans CJK SC','Source Han Sans SC','Microsoft YaHei','PingFang SC',sans-serif">index.ts 汇总导入并重导出其余模块（adapter-failure.ts 只导入不重导出）；types.ts 与 message.ts 仅以类型互相引用，不构成运行时循环。assistant-stream.ts 通过值导入使用 assembler.ts。</text>
+</svg>

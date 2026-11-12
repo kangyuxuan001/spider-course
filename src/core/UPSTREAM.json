@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/deepseek-ai/deepseek-harness",
+  "commit": "fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159",
+  "commitDate": "2026-11-04T16:40:00+08:00",
+  "license": "MIT",
+  "modules": {
+    "agent": "packages/core/agent/src",
+    "agent-loop": "packages/core/agent-loop/src",
+    "llm": "packages/llm/llm/src",
+    "scope": "packages/core/scope/src",
+    "session": "packages/core/session/src",
+    "system-prompt": "packages/core/system-prompt/src",
+    "tools": "packages/core/tools/src"
+  }
+}

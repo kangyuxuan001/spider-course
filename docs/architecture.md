@@ -12,6 +12,8 @@
 - **类型化事件**：通过 `declare module 'cordis' { interface Events { ... } }` 合并事件表；按语义选择 `emit`、`waterfall`、`parallel`、`serial`、`bail`。
 - **注册即效果**：prompt section、工具 schema、provider、监听器都通过 `ctx.effect()` / `ctx.on()` 安装，卸载时自动撤销。
 
+从空 Context 到持续采集 agent 的分步示例见 [cordis-tutorial.md](cordis-tutorial.md)。
+
 ## 组合
 
 没有 profile，也没有 bundle patch。默认组合就是仓库根的普通 Cordis 配置：
