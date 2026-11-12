@@ -75,19 +75,37 @@
 | | `http-fetch.ts` / `search-duckduckgo.ts` | provider |
 | | `tools.ts` | 工具 `web_search` / `web_fetch` |
 
-## 快速开始
+## 安装
+
+要求 Node.js >= 24.9.0、pnpm 11.28.5。克隆后执行：
 
 ```sh
-cp .env.example .env # 填入 DEEPSEEK_API_KEY；coridis 启动时自动读取
-pnpm install
-pnpm build           # loader 按 package exports 加载插件，必须先产出 lib/
-
+git clone https://github.com/<your-name>/coridis.git
+cd coridis
+corepack enable                     # 按 packageManager 启用 pnpm；失败时用 npm i -g pnpm@11.28.5
+pnpm bootstrap                      # pnpm install && pnpm build
+cp .env.example .env                # 填入自己的 DEEPSEEK_API_KEY
 pnpm coridis "总结 https://example.com 的内容"
-pnpm coridis                        # 无 prompt 时进入 REPL
+```
 
-pnpm test            # vitest
-pnpm lint            # oxlint
-pnpm typecheck       # 只做类型检查
+`pnpm bootstrap` 会同时安装依赖并构建；`pnpm coridis` 通过 loader 按 package exports 加载 `lib/`，所以改源码后需要重新 `pnpm build`。
+
+不想装 Node/pnpm 到系统时，可以改用项目内工具链：
+
+```sh
+bash scripts/setup-local.sh
+export PATH="$PWD/.local/bin:$PATH"
+pnpm bootstrap
+```
+
+## 常用命令
+
+```sh
+pnpm coridis                    # 无 prompt 时进入 REPL
+pnpm test                       # vitest
+pnpm lint                       # oxlint
+pnpm typecheck                  # 只做类型检查
+pnpm clean                      # 删除构建产物
 ```
 
 `pnpm coridis` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。

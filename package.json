@@ -12,6 +12,7 @@
     "apps/*"
   ],
   "scripts": {
+    "bootstrap": "pnpm install && pnpm build",
     "build": "tsc -b",
     "typecheck": "tsc -b",
     "test": "vitest run",
