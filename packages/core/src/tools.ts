@@ -148,6 +148,7 @@ export class ToolsService extends Service {
 
   constructor(ctx: Context) {
     super(ctx, 'tools')
+    ctx.effect(() => ctx.systemPrompt.tools(() => this.schemas()))
   }
 
   /** 注册工具；返回精确的 disposer。重名直接抛错。 */
