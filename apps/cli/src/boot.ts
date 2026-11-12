@@ -5,22 +5,24 @@ import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import Loader from '@cordisjs/plugin-loader'
-import type { SessionEvent } from '@coridis/core'
+import type { TurnResult } from '@coridis/core'
 import { Context } from 'cordis'
 import type { CliOptions } from './args.ts'
 import { loadEntries } from './config.ts'
 
-function printReply(events: readonly SessionEvent[]): void {
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index]!
+function printReply(result: TurnResult): void {
+  for (let index = result.events.length - 1; index >= 0; index -= 1) {
+    const event = result.events[index]!
     if (event.type !== 'assistant/message') continue
     const text = event.message.content
       .filter((part) => part.type === 'text')
       .map((part) => part.text)
       .join('')
-    if (!text) continue
-    stdout.write(text.endsWith('\n') ? text : `${text}\n`)
-    return
+    if (text) stdout.write(text.endsWith('\n') ? text : `${text}\n`)
+    break
+  }
+  if (result.truncated) {
+    process.stderr.write(`\n[coridis] 已达到 ${result.steps} 步上限，本轮输出不完整。\n`)
   }
 }
 
@@ -55,7 +57,7 @@ export async function boot(options: CliOptions): Promise<void> {
     current = controller
     try {
       const result = await ctx.agentLoop.run(agent, prompt, { signal: controller.signal })
-      printReply(result.events)
+      printReply(result)
     } catch (error) {
       process.exitCode = 1
       console.error(error instanceof Error ? error.message : String(error))

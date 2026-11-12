@@ -13,7 +13,7 @@
 | 工具 | 能力 seam | 默认 provider | 所在包 |
 |---|---|---|---|
 | `read` | `ctx.fs` | 本地文件系统 | `@coridis/fs` |
-| `web_search` | `ctx.web` | DuckDuckGo HTML 端点 | `@coridis/web` |
+| `web_search` | `ctx.web` | 搜狗 HTML 端点，DuckDuckGo 回退 | `@coridis/web` |
 | `web_fetch` | `ctx.web` | HTTP 抓取 | `@coridis/web` |
 
 ## 设计原则

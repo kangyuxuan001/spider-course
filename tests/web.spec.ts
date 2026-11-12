@@ -3,15 +3,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Context, type Fiber } from 'cordis'
 import * as web from '../packages/web/src/index.ts'
 
-const searchHtml = `
-<div class="result">
-  <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2Fa%3Fx%3D1">Example &amp; One</a>
-  <a class="result__snippet" href="#">Snippet &amp; text</a>
-</div>
-<div class="result">
-  <a rel="nofollow" class="result__a" href="https://example.net/b">Second</a>
-</div>
+const sogouHtml = `
+<div class="vrwrap"><h3 class="vr-title"><a href="https://example.org/a?x=1" linkurl="https://example.org/a?x=1">Example &amp; One</a></h3>
+  <p class="star-wiki">Snippet &amp; text</p></div>
+<div class="vrwrap"><h3 class="vr-title"><a href="/link?url=abc">Second</a></h3></div>
 `
+
 
 describe('@coridis/web against a local server', () => {
   let server: Server
@@ -26,8 +23,14 @@ describe('@coridis/web against a local server', () => {
         res.writeHead(302, { location: '/page' }).end()
         return
       }
-      if (url.pathname === '/search') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(searchHtml)
+      if (url.pathname === '/sogou') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(sogouHtml)
+        return
+      }
+      if (url.pathname === '/link') {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(
+          '<script>window.location.replace("https://example.net/b")</script>',
+        )
         return
       }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(
@@ -49,6 +52,7 @@ describe('@coridis/web against a local server', () => {
       maxBytes: 1_000_000,
       timeoutMs: 5_000,
       searchEndpoint: `${origin}/search`,
+      sogouEndpoint: `${origin}/sogou`,
     })
   })
 
@@ -74,14 +78,15 @@ describe('@coridis/web against a local server', () => {
     expect(Buffer.byteLength(result.text)).toBeLessThanOrEqual(10)
   })
 
-  it('parses search results and decodes uddg links', async () => {
-    const result = await ctx.web.search({ query: 'cordis', limit: 1 })
+  it('parses Sogou results and resolves redirect links', async () => {
+    const result = await ctx.web.search({ query: 'cordis', limit: 2 })
     expect(result.sources).toEqual([
       {
         title: 'Example & One',
         url: 'https://example.org/a?x=1',
         snippet: 'Snippet & text',
       },
+      { title: 'Second', url: 'https://example.net/b' },
     ])
   })
 })

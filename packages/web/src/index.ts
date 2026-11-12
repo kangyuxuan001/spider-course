@@ -11,9 +11,11 @@ import type { Context } from 'cordis'
 import z from 'schemastery'
 import { WebRuntime } from './web.ts'
 import * as httpFetch from './http-fetch.ts'
+import * as sogou from './search-sogou.ts'
 import * as duckduckgo from './search-duckduckgo.ts'
 import * as webTools from './tools.ts'
 import type { HttpFetchConfig } from './http-fetch.ts'
+import type { SogouConfig } from './search-sogou.ts'
 import type { DuckDuckGoConfig } from './search-duckduckgo.ts'
 import type { WebToolsConfig } from './tools.ts'
 
@@ -29,6 +31,7 @@ export interface Config {
   maxBytes: number
   timeoutMs: number
   searchEndpoint: string
+  sogouEndpoint: string
 }
 
 export const Config: z<Config> = z.object({
@@ -39,12 +42,17 @@ export const Config: z<Config> = z.object({
   maxBytes: z.natural().default(2_000_000),
   timeoutMs: z.natural().default(20_000),
   searchEndpoint: z.string().default('https://html.duckduckgo.com/html/'),
+  sogouEndpoint: z.string().default('https://www.sogou.com/web'),
 })
 
 export function apply(ctx: Context, config: Config): void {
   ctx.plugin(WebRuntime)
 
   if (config.search) {
+    ctx.plugin(sogou, {
+      endpoint: config.sogouEndpoint,
+      maxResults: config.maxResults,
+    } satisfies SogouConfig)
     ctx.plugin(duckduckgo, {
       endpoint: config.searchEndpoint,
       maxResults: config.maxResults,
@@ -72,6 +80,8 @@ export * from './types.ts'
 export { WebRuntime } from './web.ts'
 export { HttpFetchProvider } from './http-fetch.ts'
 export type { HttpFetchConfig } from './http-fetch.ts'
+export { SogouSearchProvider } from './search-sogou.ts'
+export type { SogouConfig } from './search-sogou.ts'
 export { DuckDuckGoSearchProvider } from './search-duckduckgo.ts'
 export type { DuckDuckGoConfig } from './search-duckduckgo.ts'
 export { UNTRUSTED_NOTICE, withUntrustedNotice } from './trust.ts'

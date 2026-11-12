@@ -2,7 +2,7 @@
 
 ## Summary
 
-Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及 `web_search` / `web_fetch` 两个工具。
+Web 能力：`ctx.web` seam、HTTP 抓取、搜狗与 DuckDuckGo 搜索 provider，以及 `web_search` / `web_fetch` 两个工具。
 
 ## 角色
 
@@ -11,7 +11,8 @@ Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及
 | `src/types.ts` | 请求/结果类型与 `WebError` |
 | `src/web.ts` | Service Definition：`ctx.web` 与 provider 选路 |
 | `src/http-fetch.ts` | Provider：HTTP 抓取 + HTML→文本 |
-| `src/search-duckduckgo.ts` | Provider：DuckDuckGo HTML 端点 |
+| `src/search-sogou.ts` | Provider：搜狗 HTML 端点，解析跳转链接 |
+| `src/search-duckduckgo.ts` | Provider：DuckDuckGo HTML 端点（回退） |
 | `src/tools.ts` | Consumer：`web_search`、`web_fetch` |
 | `src/trust.ts` | 不可信内容提示 |
 | `src/index.ts` | group plugin，按开关挂载 provider 与工具 |
@@ -28,7 +29,10 @@ Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及
     maxBytes: 2000000
     timeoutMs: 20000
     searchEndpoint: https://html.duckduckgo.com/html/
+    sogouEndpoint: https://www.sogou.com/web
 ```
+
+搜索按 provider 注册顺序尝试：搜狗优先，失败后回退到 DuckDuckGo。搜狗可能触发验证码并返回 `WebError`。
 
 ## 契约要点
 
@@ -39,4 +43,4 @@ Web 能力：`ctx.web` seam、HTTP 抓取与 DuckDuckGo 搜索 provider，以及
 
 ## 实现状态
 
-已实现 DuckDuckGo HTML 搜索、HTTP 抓取与 `web_search` / `web_fetch` 工具；结果带不可信内容提示。抓取不执行 JS，不解析站点结构。
+已实现搜狗 / DuckDuckGo HTML 搜索、HTTP 抓取与 `web_search` / `web_fetch` 工具；结果带不可信内容提示。抓取不执行 JS，不解析站点结构；搜狗频繁请求可能触发验证码。
