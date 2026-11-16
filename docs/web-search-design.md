@@ -1,17 +1,22 @@
 # Web Search Provider 设计（讨论稿）
 
-> 状态：讨论稿 v0.1。目标是将 DeepSeek Search API 接入现有 `web_search`，同时保持后续多种结构化搜索 API 可插拔。
+> 状态：讨论稿 v0.2。目标是将 DeepSeek Search API 接入现有 `web_search`，同时保持后续多种结构化搜索 API 可插拔。
+>
+> 已确认：不设隐式默认 provider；使用显式 provider 链，当前 provider 不可用时自动切换到下一个。
 >
 > 参考：[DeepSeek 网页搜索与抓取](https://api-docs.deepseek.com/zh-cn/guides/search)、[architecture.md](architecture.md)、[`@coridis/web`](../packages/web/README.md)。
 
 ## 1. 结论先行
 
 - **不新建包，也不新增工具名。** 在 `@coridis/web` 内增加一个 Cordis provider：`search-deepseek.ts`，注册到现有 `ctx.web`；`web_search` 工具和 agent loop 不改。
-- **DeepSeek 作为第一优先搜索 provider。** 没有 API key 时自动跳过，失败时回退到现有搜狗、DuckDuckGo。
+- **没有默认搜索源。** 由 `searchProviders` 显式列出启用哪些 provider 以及尝试顺序；未列出的 provider 不注册。
+- **默认组合不启用 DeepSeek。** 默认链只保留现有搜狗、DuckDuckGo；把 `deepseek` 加入链后才使用。
+- **不可用就切换。** 缺 key、超时、限流、认证失败、服务端错误等情况下，运行时记录 provider 健康状态并切换到链中的下一个；冷却期结束后再探测原 provider。
+- **空结果不算不可用。** 搜索成功但没有结果，是正常结果，不应因此切到另一个 provider。
 - **正文仍交给 `web_fetch`。** 本轮的 Search 请求固定 `need_content: false`，只使用 DeepSeek 的 `summary` / `snippet`，避免一次搜索把大量正文塞进上下文。
 - **搜索结果仍视为不可信输入。** 现有 `withUntrustedNotice()` 和 `web_search` 的结果渲染保持不变。
 
-需要确认的产品选择见第 9 节，主要是默认是否启用（会产生费用）和 `summary` 与 `snippet` 的取舍。
+需要确认的边界见第 9 节，主要是冷却时长、哪些错误触发冷却，以及 `summary` 与 `snippet` 的取舍。
 
 ## 2. “plugins” 放在哪里
 
@@ -28,24 +33,24 @@
 
 ```text
 packages/web/src/
-├── web.ts                 # Service Definition：ctx.web + provider 选路（不变）
-├── types.ts               # 请求/结果类型与 WebError（不变）
+├── web.ts                 # Service Definition：ctx.web + provider 链 + 健康状态（修改）
+├── types.ts               # 请求/结果类型；WebError 增加 status（修改）
 ├── tools.ts               # Consumer：web_search / web_fetch（不变）
 ├── trust.ts               # 不可信内容提示（不变）
 ├── http-fetch.ts          # Fetch provider（不变）
 ├── search-sogou.ts        # 搜狗 provider（不变）
 ├── search-duckduckgo.ts   # DuckDuckGo provider（不变）
 ├── search-deepseek.ts     # 新增：DeepSeek Search provider
-└── index.ts               # group plugin：注册顺序与配置分发（修改）
+└── index.ts               # group plugin：按显式链注册 provider（修改）
 ```
 
 测试与文档：
 
 ```text
 tests/web-search-deepseek.spec.ts   # 新增：本地 HTTP mock，不调用真实 API
-packages/web/README.md              # 更新 provider 表、配置与选路顺序
+packages/web/README.md              # 更新 provider 表、显式链、冷却与计费说明
 docs/architecture.md                # provider 表增加 search-deepseek.ts
-cordis.yml                          # 如确认默认启用，则增加 deepseek 配置
+cordis.yml                          # 增加 searchProviders 链与 deepseek 配置
 ```
 
 这是架构里已经定义好的扩展方式：**增加搜索来源 = 在 `ctx.web` 注册 search provider**，不需要动 agent、会话或工具 schema。
@@ -125,37 +130,58 @@ export function apply(ctx: Context, config: DeepSeekSearchConfig): void {
 }
 ```
 
-`index.ts` 中的注册顺序调整为：
+`index.ts` 不再硬编码“先搜狗、再 DuckDuckGo”，而是按配置中的链注册：
 
 ```ts
+const factories = {
+  deepseek(ctx) { /* ctx.plugin(deepseek, ...) */ },
+  sogou(ctx) { /* ctx.plugin(sogou, ...) */ },
+  duckduckgo(ctx) { /* ctx.plugin(duckduckgo, ...) */ },
+}
+
 if (config.search) {
-  if (config.deepseek) {
-    ctx.plugin(deepseek, {
-      ...config.deepseek,
-      maxResults: config.maxResults,
-      timeoutMs: config.timeoutMs,
-    })
+  if (!config.searchProviders?.length) {
+    throw new Error('@coridis/web: searchProviders must not be empty when search is enabled')
   }
-  ctx.plugin(sogou, ...)
-  ctx.plugin(duckduckgo, ...)
+  for (const id of config.searchProviders) {
+    const factory = factories[id]
+    if (!factory) throw new Error(`@coridis/web: unknown search provider '${id}'`)
+    factory(ctx)
+  }
 }
 ```
 
-`WebRuntime.search()` 会按注册顺序调用 `available()`，因此：
-
-1. 有 DeepSeek key 时先用 DeepSeek；
-2. 没有 key 时直接跳过，不产生请求；
-3. DeepSeek 请求失败时，现有逻辑会继续尝试搜狗、DuckDuckGo。
+- 注册顺序就是尝试顺序，也就是 `searchProviders` 的顺序。
+- 未列出的 provider 不注册，不产生任何请求。
+- 重复 id、未知 id、`search: true` 但链为空，都在启动时失败，而不是等到第一次搜索。
 
 ### 4.2 配置
 
-建议把 provider 专属配置放在嵌套块中，避免以后每加一个搜索 API 就在顶层增加一组字段：
+默认组合保持免费搜索，不启用 DeepSeek：
 
 ```yaml
 - name: '@coridis/web'
   config:
     search: true
     fetch: true
+    searchProviders:
+      - sogou
+      - duckduckgo
+    maxResults: 5
+    timeoutMs: 20000
+```
+
+显式启用 DeepSeek 时，把它加入链并给出 provider 配置：
+
+```yaml
+- name: '@coridis/web'
+  config:
+    search: true
+    fetch: true
+    searchProviders:
+      - deepseek
+      - sogou
+      - duckduckgo
     maxResults: 5
     timeoutMs: 20000
     deepseek:
@@ -163,13 +189,12 @@ if (config.search) {
       baseUrl: https://api.deepseek.com
 ```
 
-- `deepseek` 块**存在才启用**；不写则只使用现有免费抓取 provider。
+- `searchProviders` 是显式链，不是“默认源”：只写 `[deepseek]` 就只用 DeepSeek；写 `[sogou, duckduckgo]` 就只用免费抓取；三个都写才有完整的自动切换。
+- `deepseek` 块只在把 `deepseek` 列入链时有意义；块内字段都有默认值，省略则使用 `DEEPSEEK_API_KEY` 与 `https://api.deepseek.com`。未列入链时该块被忽略。
 - `apiKeyEnv` 默认 `DEEPSEEK_API_KEY`，与 `@coridis/llm` 共用同一把 key，但搜索 provider 不注入 `ctx.llm`，保持两个 seam 独立。
 - `baseUrl` 只填 origin；代码用它拼 `/v1/tools/search`。
 - `timeoutMs` 和 `maxResults` 复用 group 配置，不在 provider 配置里重复。
 - `count` 不单独配置；请求的 `limit` 优先，否则用 `maxResults`。
-
-是否把 `deepseek` 块写进默认 `cordis.yml`，见第 9 节。写进去意味着：有 key 的用户默认走按次计费的 DeepSeek 搜索。
 
 ### 4.3 请求
 
@@ -206,14 +231,38 @@ return { query: request.query, sources }
 - 非法 URL、缺标题的条目直接丢弃；不做去重和跨 provider 合并，留给后续研究层。
 - 空 `results` 返回 `{ sources: [] }`，不抛 `PARSE`；工具会正常输出 “No results”。
 
-### 4.5 错误与回退
+### 4.5 不可用判定与切换
 
-本轮不新增重试器，也不改 `WebRuntime` 的选路语义：
+`WebRuntime.search()` 按 `searchProviders` 顺序遍历，并在每次失败后决定是否继续：
 
-- 网络失败、超时、HTTP 错误都包装为 `WebError`，沿用现有 `ABORTED` / `TIMEOUT` / `HTTP_ERROR` 分类。
-- 错误消息只包含状态码和 `query` 的必要信息，不包含 API key。
-- provider 失败后由 `WebRuntime` 尝试下一个 provider；全部失败时抛出最后一个错误。
-- 408、429、5xx 的重试与退避不放在 provider 内。后续如果要做，应统一放在 `ctx.web` 的选路层，避免每个 provider 重复实现。
+1. `available() === false`（例如缺 key）：跳过，不记为失败，也不消耗冷却。
+2. provider 仍在冷却期：跳过。
+3. 调用 `search()`。
+4. 成功：清除该 provider 的失败状态并返回；空结果也算成功。
+5. 失败：记录错误；满足冷却条件时标记该 provider 冷却 60 秒；继续下一个。
+6. 全部跳过或失败：抛出最后一个错误；一个都没尝试则抛 `NO_PROVIDER`。
+
+冷却判定：
+
+| 情况 | 冷却 | 说明 |
+|---|---|---|
+| `ABORTED` | 否，且立即终止整条链 | 用户取消不能被当作 provider 故障，也不能继续换源 |
+| `TIMEOUT` | 是 | 当前 provider/网络不可用 |
+| HTTP 400 / 404 / 413 | 否 | 查询或请求问题；可以换源试，但不惩罚 provider |
+| HTTP 401 / 402 / 403 / 408 / 429 / 5xx | 是 | key、余额、权限、限流或服务端问题 |
+| 网络错误、响应解析失败 | 是 | provider 暂时不可用或响应异常 |
+| HTTP 200 + 空结果 | 否 | 正常成功，不切换 |
+
+实现要点：
+
+- `WebError` 增加可选 `status`，让 runtime 区分 400 与 429；现有 `code` 与构造调用保持兼容。
+- 冷却状态是进程内 `Map<providerId, cooldownUntil>`，不持久化。冷却到期后下一次请求会重新探测；成功即恢复，失败则重新冷却。
+- 60 秒是常量，先不做指数退避或后台健康检查；避免为一个 provider 引入定时器。
+- 冷却只影响后续请求；同一请求内失败后仍会立即尝试链中的下一个 provider。
+- 如果所有 provider 都在冷却，立即失败，不等待冷却结束。
+- 错误消息只包含状态码和必要的 provider 信息，不包含 API key。
+
+> 这不是“重试”：同一请求不会再次调用同一个 provider；切换是调用链中的另一个 provider。对 408、429、5xx 的退避重试应放在后续的 `ctx.web` 策略层，而不是 provider 内部。
 
 ## 5. 工具层是否需要改
 
@@ -232,10 +281,12 @@ return { query: request.query, sources }
 
 1. **请求形状**：POST 路径、Bearer header、`query` / `count` / `need_content`；确认 `limit` 覆盖 `maxResults`，并夹在 1–50。
 2. **结果映射**：`summary` 优先于 `snippet`；缺标题/非法 URL 的条目被丢弃；`site_name`、`date` 等字段不进入结果。
-3. **空结果**：HTTP 200 + `results: []` 返回空 `sources`，不抛错。
-4. **错误**：401 产生 `WebError`，消息不含 key；429/5xx 可被上层回退。
-5. **启用与回退**：没有环境变量时 `available()` 为 false，`ctx.web.search()` 回退到搜狗；DeepSeek 成功时不会调用搜狗。
-6. **取消/超时**：复用现有 provider 的测试方式，至少验证 abort 不会挂起。
+3. **空结果**：HTTP 200 + `results: []` 返回空 `sources`，不抛错，也不触发切换。
+4. **错误分类**：401/429/5xx 带 `status`，消息不含 key；400 不触发冷却。
+5. **链顺序**：第一个 provider 成功即停止；第一个失败会调用第二个；没有 key 的 provider 被跳过。
+6. **冷却**：provider 失败后，下一次请求跳过它；用假计时器推进 60 秒后重新尝试；成功清除冷却。
+7. **取消**：请求 abort 后立即停止，不继续尝试后续 provider，也不标记冷却。
+8. **配置校验**：未知 id、重复 id、`search: true` 但链为空，都在启动时报错。
 
 保留现有 `tests/web.spec.ts` 的本地搜狗/抓取测试。真实 DeepSeek 请求只作为手动验证，不进入自动测试。
 
@@ -244,12 +295,13 @@ return { query: request.query, sources }
 | 文件 | 改动 |
 |---|---|
 | `packages/web/src/search-deepseek.ts` | 新增 provider |
-| `packages/web/src/index.ts` | 增加配置、导入和注册 |
-| `packages/web/src/types.ts` | 本轮不变 |
+| `packages/web/src/index.ts` | 增加配置、provider 工厂与显式链注册 |
+| `packages/web/src/web.ts` | 增加冷却状态与不可用切换 |
+| `packages/web/src/types.ts` | `WebError` 增加可选 `status` |
 | `packages/web/src/tools.ts` | 本轮不变 |
-| `cordis.yml` | 视第 9 节决定是否默认启用 |
+| `cordis.yml` | 增加 `searchProviders` 链（默认不含 `deepseek`） |
 | `tests/web-search-deepseek.spec.ts` | 新增 |
-| `packages/web/README.md` | 更新角色表、配置、选路与计费说明 |
+| `packages/web/README.md` | 更新角色表、配置、链顺序、冷却与计费说明 |
 | `docs/architecture.md` | provider 表增加一行 |
 | `README.md` | 文档树增加本文件 |
 
@@ -258,31 +310,33 @@ return { query: request.query, sources }
 新增一个结构化搜索 API 时，只需要：
 
 1. 新增 `search-<id>.ts`，实现 `WebSearchProvider`；
-2. 在 `index.ts` 增加该 provider 的配置与 `ctx.plugin()`；
-3. 决定它在注册顺序中的优先级；
+2. 在 `index.ts` 的 provider 工厂表中增加该 id；
+3. 在 `searchProviders` 配置中显式加入它，并决定相对位置；
 4. 用同一个 `WebSearchResult` 映射标题、URL、摘要。
 
 工具、agent loop、会话事件都不需要改。若第二个 API provider 出现，再把重复的 Bearer/JSON/超时/错误解析提取为 `search-api.ts`；只有一个 provider 时不提前抽象。
 
 ## 9. 需要确认的选择
 
-1. **默认是否启用 DeepSeek Search？**  
-   建议在默认 `cordis.yml` 中写入 `deepseek` 配置，让有 key 的用户直接使用；代价是每次成功搜索按 5 元/1,000 次计费。若希望默认零成本，则只在用户显式添加配置时启用。
+1. **冷却 60 秒、首次失败即切换，是否合适？**  
+   这能让“不能用”的 provider 立刻让位，又能在 60 秒后自动探测恢复。若希望更保守，可改为连续失败 2 次才冷却，或延长到 5 分钟。
 
-2. **`summary` 还是 `snippet`？**  
+2. **哪些情况算“不能用”？**  
+   建议：缺 key、超时、网络错误、401/402/403/408/429/5xx、响应解析失败。400/404/413 视为请求问题，换源尝试但不冷却；空结果视为正常成功。若你希望“无结果也换源”，需要额外约定，因为这会增加额外请求和费用。
+
+3. **`summary` 还是 `snippet`？**  
    建议 `summary` 优先，信息量更适合模型；若更在意工具输出紧凑，则只用 `snippet`，让模型需要时再 `web_fetch`。
 
-3. **是否同时接入 DeepSeek Fetch？**  
+4. **是否同时接入 DeepSeek Fetch？**  
    同一个 API 还有 `/v1/tools/fetch`，返回 Markdown。建议本轮不做：现有 `web_fetch` 已可用，先验证 Search；Fetch 作为下一个独立 provider 接入。
-
-4. **认证/余额错误是否应阻止回退？**  
-   建议本轮保持“失败就试下一个 provider”，优先可用性；如果希望 401/402 直接暴露给用户，需要在 `WebRuntime` 增加不可回退错误分类，这会改变现有选路语义。
 
 ## 10. 本轮不做
 
+- 不设隐式默认 provider；链必须显式配置。
 - 不改 `web_search` / `web_fetch` 的 schema 与输出格式。
 - 不请求网页正文（`need_content: false`）。
-- 不做重试、退避、QPS 限流和结果缓存。
+- 不做同一 provider 的重试、指数退避、QPS 限流和结果缓存。
+- 不持久化健康状态，也不做后台定时健康检查。
 - 不展示 `site_name`、`date`、`authority`、`rerank_score`。
 - 不接入 `ori_question`、`localization`。
 - 不把 provider 放进 `src/plugins/` 参考副本。
