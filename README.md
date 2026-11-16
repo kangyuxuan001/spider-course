@@ -34,7 +34,8 @@
 ├── docs/
 │   ├── architecture.md        # 架构总览
 │   ├── cordis-tutorial.md     # Cordis 案例教程
-│   └── product-requirements.md # 产品需求
+│   ├── product-requirements.md # 产品需求
+│   └── tui-style.md           # TUI 样式设计
 ├── packages/
 │   ├── core/                 # 会话 / prompt / 工具 / agent / loop
 │   │   └── src/
