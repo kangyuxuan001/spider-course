@@ -35,7 +35,8 @@
 │   ├── architecture.md        # 架构总览
 │   ├── cordis-tutorial.md     # Cordis 案例教程
 │   ├── product-requirements.md # 产品需求
-│   └── tui-style.md           # 命令行聊天与 TUI 设计
+│   ├── tui-style.md           # 命令行聊天与 TUI 设计
+│   └── web-search-design.md   # DeepSeek 搜索 provider 设计
 ├── packages/
 │   ├── core/                 # 会话 / prompt / 工具 / agent / loop
 │   │   └── src/
