@@ -1,0 +1,589 @@
+/** 交互式 TUI：raw mode、按键、事件订阅与增量渲染。 */
+
+import { homedir } from 'node:os'
+import { stdin, stdout } from 'node:process'
+import readline, { type Key } from 'node:readline'
+import type { Agent, SessionEvent, TurnResult } from '@coridis/core'
+import type { StreamChunk } from '@coridis/llm'
+import type { Context } from 'cordis'
+import { sanitize, wrap } from './format.ts'
+import {
+  layoutInput,
+  renderAssistant,
+  renderEvent,
+  renderHeader,
+  renderHints,
+  renderNotice,
+  renderRule,
+  renderStatus,
+  type Layout,
+} from './render.ts'
+import { colorEnabled, createTheme, type Theme } from './theme.ts'
+
+const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+
+function displayCwd(): string {
+  const home = homedir()
+  const cwd = process.cwd()
+  if (cwd === home) return '~'
+  return cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd
+}
+
+type Phase = 'generating' | 'tooling' | 'aborting'
+
+class Tui {
+  private readonly theme: Theme = createTheme(colorEnabled())
+  private readonly disposers: Array<() => void> = []
+  private agent: Agent
+  private input = ''
+  private cursor = 0
+  private history: string[] = []
+  private historyIndex = 0
+  private pasting = false
+  private busy = false
+  private phase: Phase = 'generating'
+  private error: string | undefined
+  private step = 0
+  private toolName: string | undefined
+  private turnStarted = 0
+  private spinner = 0
+  private liveText = ''
+  private liveRows = 0
+  private pendingLive = ''
+  private flushTimer: ReturnType<typeof setTimeout> | undefined
+  private ticker: ReturnType<typeof setInterval> | undefined
+  private controller: AbortController | undefined
+  private closed = false
+  private separator = false
+  private hasContent = false
+  private footerAbove = 0
+  private footerRows = 0
+  private resolveExit!: () => void
+
+  constructor(
+    private readonly ctx: Context,
+    agent: Agent,
+    private readonly model: string,
+  ) {
+    this.agent = agent
+  }
+
+  run(): Promise<void> {
+    return new Promise((resolve) => {
+      this.resolveExit = resolve
+      this.start()
+    })
+  }
+
+  private start(): void {
+    stdin.setRawMode(true)
+    stdin.resume()
+    readline.emitKeypressEvents(stdin)
+    stdin.on('keypress', this.onKey)
+    stdout.on('resize', this.onResize)
+    process.on('SIGINT', this.onSigint)
+    this.ticker = setInterval(() => this.tick(), 100)
+    this.disposers.push(
+      this.ctx.on('session/event', (session, event) => {
+        if (session === this.agent.session) this.onSessionEvent(event)
+      }),
+      this.ctx.on('agent/turn-end', (agent, result) => {
+        if (agent === this.agent) this.onTurnEnd(result)
+      }),
+      this.ctx.on('llm/stream', (_options, next) => this.observe(next)),
+    )
+    this.write('\x1b[?2004h')
+    this.drawHeader()
+    this.drawFooter()
+  }
+
+  private readonly onKey = (str: string | undefined, key: Key): void => {
+    if (this.closed) return
+    if (key.name === 'paste-start') {
+      this.pasting = true
+      return
+    }
+    if (key.name === 'paste-end') {
+      this.pasting = false
+      return
+    }
+    if (this.pasting) {
+      if (this.busy) return
+      if (key.name === 'enter' || str === '\n' || str === '\r') this.insert(' ')
+      else if (str) this.insert(str)
+      return
+    }
+
+    if (key.name === 'escape') {
+      if (this.busy) this.abortTurn()
+      return
+    }
+    if (key.ctrl && key.name === 'c') {
+      if (this.busy) this.abortTurn()
+      else if (this.input) this.setInput('')
+      else this.quit(130)
+      return
+    }
+    if (key.ctrl && key.name === 'd') {
+      if (!this.busy && !this.input) this.quit(0)
+      return
+    }
+    if (key.ctrl && key.name === 'l') {
+      this.clearScreenAndRedraw()
+      return
+    }
+    if (this.busy) return
+
+    if (key.name === 'enter' || key.name === 'return') {
+      this.submit()
+      return
+    }
+    if (key.name === 'backspace' || str === '\x7f') {
+      this.backspace()
+      return
+    }
+    if (key.name === 'delete') {
+      this.deleteForward()
+      return
+    }
+    if (key.name === 'left') {
+      this.moveCursor(-1)
+      return
+    }
+    if (key.name === 'right') {
+      this.moveCursor(1)
+      return
+    }
+    if (key.name === 'home') {
+      this.cursor = 0
+      this.redrawFooter()
+      return
+    }
+    if (key.name === 'end') {
+      this.cursor = this.input.length
+      this.redrawFooter()
+      return
+    }
+    if (key.name === 'up') {
+      this.navigate(-1)
+      return
+    }
+    if (key.name === 'down') {
+      this.navigate(1)
+      return
+    }
+    if (key.name === 'tab') {
+      this.insert('    ')
+      return
+    }
+    if (key.ctrl || key.meta || !str) return
+    this.insert(str)
+  }
+
+  private readonly onResize = (): void => {
+    if (!this.closed) this.redrawLiveAndFooter()
+  }
+
+  private readonly onSigint = (): void => {
+    if (this.busy) this.abortTurn()
+    else this.quit(130)
+  }
+
+  private layout(): Layout {
+    const columns = stdout.columns
+    return { columns: columns && columns > 0 ? columns : 80, theme: this.theme }
+  }
+
+  private write(text: string): void {
+    stdout.write(text)
+  }
+
+  private drawHeader(): void {
+    this.write(`${renderHeader(this.model, displayCwd(), this.layout())}\n`)
+    this.write(`${renderRule(this.layout())}\n`)
+  }
+
+  private statusLine(): string | undefined {
+    const layout = this.layout()
+    if (!this.busy) {
+      return this.error ? renderStatus('!', this.error, undefined, layout, true) : undefined
+    }
+    const meta =
+      layout.columns >= 40
+        ? `step ${this.step} · ${((Date.now() - this.turnStarted) / 1000).toFixed(1)}s`
+        : undefined
+    if (this.phase === 'aborting') return renderStatus('!', '正在中断…', meta, layout, true)
+    const glyph = SPINNER[this.spinner % SPINNER.length]!
+    const text = this.phase === 'tooling' && this.toolName ? `执行 ${this.toolName}…` : '正在生成…'
+    return renderStatus(glyph, text, meta, layout)
+  }
+
+  private tick(): void {
+    if (this.closed) return
+    this.spinner = (this.spinner + 1) % SPINNER.length
+    if (this.busy) this.redrawFooter()
+  }
+
+  private clearFooter(): void {
+    if (this.footerRows === 0) return
+    this.moveUp(this.footerAbove)
+    this.write('\r\x1b[J')
+    this.footerAbove = 0
+    this.footerRows = 0
+  }
+
+  private drawFooter(): void {
+    const status = this.statusLine()
+    const input = layoutInput(this.input, this.cursor, this.layout())
+    if (status) this.write(`${status}\n`)
+    for (const line of input.lines) this.write(`${line}\n`)
+    this.write(renderHints(this.layout()))
+    const up = input.lines.length - input.row
+    if (up > 0) this.write(`\x1b[${up}A`)
+    this.write('\r')
+    if (input.column > 0) this.write(`\x1b[${input.column + 1}G`)
+    this.write(this.busy ? '\x1b[?25l' : '\x1b[?25h')
+    this.footerAbove = (status ? 1 : 0) + input.row
+    this.footerRows = (status ? 1 : 0) + input.lines.length + 1
+  }
+
+  private redrawFooter(): void {
+    if (this.closed) return
+    this.clearFooter()
+    this.drawFooter()
+  }
+
+  private moveUp(rows: number): void {
+    if (rows > 0) this.write(`\x1b[${rows}A`)
+  }
+
+  private clearLiveArea(): void {
+    this.moveUp(this.footerAbove + this.liveRows)
+    this.write('\r\x1b[J')
+    this.liveRows = 0
+    this.footerAbove = 0
+    this.footerRows = 0
+  }
+
+  private resetLive(): void {
+    if (this.flushTimer) clearTimeout(this.flushTimer)
+    this.flushTimer = undefined
+    this.liveText = ''
+    this.pendingLive = ''
+  }
+
+  private appendLines(lines: readonly string[]): void {
+    if (!lines.length) return
+    this.clearFooter()
+    this.write(`${lines.join('\n')}\n`)
+    this.hasContent = true
+    this.drawFooter()
+  }
+
+  private appendNotice(text: string, danger = false): void {
+    this.clearLiveArea()
+    this.resetLive()
+    const lines = renderNotice(text, this.layout(), danger)
+    if (lines.length) {
+      this.write(`${lines.join('\n')}\n`)
+      this.hasContent = true
+    }
+    this.drawFooter()
+  }
+
+  private appendEvent(event: SessionEvent): void {
+    const lines = renderEvent(event, this.layout())
+    if (lines.length) this.appendLines(lines)
+  }
+
+  private onSessionEvent(event: SessionEvent): void {
+    switch (event.type) {
+      case 'step/start':
+        this.step += 1
+        this.phase = 'generating'
+        this.toolName = undefined
+        this.resetLive()
+        this.redrawFooter()
+        break
+      case 'user/message': {
+        const lines = renderEvent(event, this.layout())
+        if (this.separator && this.hasContent) lines.unshift('')
+        this.separator = false
+        this.appendLines(lines)
+        break
+      }
+      case 'assistant/message': {
+        const text = event.message.content
+          .filter((part) => part.type === 'text')
+          .map((part) => part.text)
+          .join('')
+        this.finalizeAssistant(text)
+        break
+      }
+      case 'tool/call':
+        this.phase = 'tooling'
+        this.toolName = event.name
+        this.appendEvent(event)
+        break
+      case 'tool/result':
+        this.phase = 'generating'
+        this.toolName = undefined
+        this.appendEvent(event)
+        break
+      case 'turn/end':
+        this.separator = true
+        break
+      default:
+        break
+    }
+  }
+
+  private onTurnEnd(result: TurnResult): void {
+    if (result.truncated) this.appendNotice('已达到步数上限，本轮输出不完整')
+  }
+
+  private onTextDelta(text: string): void {
+    if (!this.busy || this.phase === 'aborting') return
+    const clean = sanitize(text)
+    if (!clean) return
+    this.pendingLive += clean
+    if (this.flushTimer) return
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = undefined
+      this.flushLive()
+    }, 33)
+  }
+
+  // shortcut: 每次重绘整个 live 块，超出屏幕的流式输出会闪烁或覆盖可见历史，升级为增量行更新。
+  private flushLive(): void {
+    if (this.closed) return
+    this.liveText += this.pendingLive
+    this.pendingLive = ''
+    this.clearLiveArea()
+    if (this.liveText) {
+      const lines = renderAssistant(this.liveText, this.layout())
+      this.write(`${lines.join('\n')}\n`)
+      this.liveRows = lines.length
+    }
+    this.drawFooter()
+  }
+
+  private redrawLiveAndFooter(): void {
+    if (this.closed) return
+    this.clearLiveArea()
+    if (this.liveText) {
+      const lines = renderAssistant(this.liveText, this.layout())
+      this.write(`${lines.join('\n')}\n`)
+      this.liveRows = lines.length
+    }
+    this.drawFooter()
+  }
+
+  private finalizeAssistant(text: string): void {
+    this.liveText += this.pendingLive
+    this.pendingLive = ''
+    if (this.flushTimer) clearTimeout(this.flushTimer)
+    this.flushTimer = undefined
+    const streamed = this.liveText
+    this.clearLiveArea()
+    this.resetLive()
+    const content = sanitize(text) || streamed
+    if (content) {
+      const lines = renderAssistant(content, this.layout())
+      this.write(`${lines.join('\n')}\n`)
+      this.hasContent = true
+    }
+    this.drawFooter()
+  }
+
+  private async *observe(next: () => AsyncIterable<StreamChunk>): AsyncGenerator<StreamChunk> {
+    for await (const chunk of next()) {
+      if (chunk.type === 'text-delta') this.onTextDelta(chunk.text)
+      yield chunk
+    }
+  }
+
+  private insert(text: string): void {
+    const clean = sanitize(text).replace(/\r?\n/g, ' ').replace(/\t/g, '    ')
+    if (!clean) return
+    this.input = this.input.slice(0, this.cursor) + clean + this.input.slice(this.cursor)
+    this.cursor += clean.length
+    this.redrawFooter()
+  }
+
+  private setInput(value: string): void {
+    this.input = value
+    this.cursor = value.length
+    this.redrawFooter()
+  }
+
+  private backspace(): void {
+    if (this.cursor === 0) return
+    const before = Array.from(this.input.slice(0, this.cursor))
+    const last = before.pop()
+    if (!last) return
+    this.input = before.join('') + this.input.slice(this.cursor)
+    this.cursor -= last.length
+    this.redrawFooter()
+  }
+
+  private deleteForward(): void {
+    if (this.cursor >= this.input.length) return
+    const [first] = Array.from(this.input.slice(this.cursor))
+    if (!first) return
+    this.input = this.input.slice(0, this.cursor) + this.input.slice(this.cursor + first.length)
+    this.redrawFooter()
+  }
+
+  private moveCursor(direction: -1 | 1): void {
+    if (direction < 0) {
+      const before = Array.from(this.input.slice(0, this.cursor))
+      const last = before.pop()
+      if (last) this.cursor -= last.length
+    } else {
+      const [first] = Array.from(this.input.slice(this.cursor))
+      if (first) this.cursor += first.length
+    }
+    this.redrawFooter()
+  }
+
+  private navigate(direction: -1 | 1): void {
+    if (!this.history.length) return
+    const next = Math.max(0, Math.min(this.history.length, this.historyIndex + direction))
+    this.historyIndex = next
+    this.setInput(next === this.history.length ? '' : this.history[next]!)
+  }
+
+  private submit(): void {
+    const text = this.input.trim()
+    this.input = ''
+    this.cursor = 0
+    if (!text) {
+      this.redrawFooter()
+      return
+    }
+    this.history.push(text)
+    this.historyIndex = this.history.length
+    if (text.startsWith('/')) {
+      this.command(text)
+      return
+    }
+    void this.runTurn(text)
+  }
+
+  private command(text: string): void {
+    const [name] = text.split(/\s+/)
+    if (name === '/help') {
+      this.help()
+      return
+    }
+    if (name === '/clear') {
+      this.clearConversation()
+      return
+    }
+    if (name === '/quit') {
+      this.quit(0)
+      return
+    }
+    this.appendNotice(`未知命令 ${name}，输入 /help 查看可用命令`)
+  }
+
+  private help(): void {
+    const layout = this.layout()
+    const lines = [
+      '可用命令：',
+      '  /help   显示帮助',
+      '  /clear  新建会话',
+      '  /quit   退出',
+      '快捷键：enter 发送 · esc 中断 · ctrl-c 清空/退出 · ctrl-d 退出',
+    ].flatMap((line) => wrap(line, layout.columns))
+    this.appendLines(lines)
+  }
+
+  private clearConversation(): void {
+    const old = this.agent
+    this.ctx.agents.dispose(old.id)
+    const session = this.ctx.sessions.create()
+    this.agent = this.ctx.agents.create({
+      session,
+      ...(old.model ? { model: old.model } : {}),
+      ...(old.maxStepsPerTurn === undefined ? {} : { maxStepsPerTurn: old.maxStepsPerTurn }),
+    })
+    this.hasContent = false
+    this.separator = false
+    this.error = undefined
+    this.resetLive()
+    this.clearScreenAndRedraw()
+  }
+
+  private clearScreenAndRedraw(): void {
+    this.write('\x1b[2J\x1b[H')
+    this.footerAbove = 0
+    this.footerRows = 0
+    this.liveRows = 0
+    this.drawHeader()
+    this.redrawLiveAndFooter()
+  }
+
+  private async runTurn(prompt: string): Promise<void> {
+    this.busy = true
+    this.phase = 'generating'
+    this.error = undefined
+    this.step = 0
+    this.toolName = undefined
+    this.turnStarted = Date.now()
+    this.controller = new AbortController()
+    this.redrawFooter()
+    try {
+      await this.ctx.agentLoop.run(this.agent, prompt, { signal: this.controller.signal })
+    } catch (error) {
+      if (this.controller?.signal.aborted) {
+        this.appendNotice('已中断，未完成的回复未写入会话')
+      } else {
+        const message =
+          sanitize(error instanceof Error ? error.message : String(error)).split('\n')[0]?.trim() ||
+          '未知错误'
+        this.error = message
+        this.appendNotice(message, true)
+      }
+    } finally {
+      this.busy = false
+      this.toolName = undefined
+      this.controller = undefined
+      this.redrawFooter()
+    }
+  }
+
+  private abortTurn(): void {
+    if (!this.controller || this.phase === 'aborting') return
+    this.phase = 'aborting'
+    this.redrawFooter()
+    this.controller.abort()
+  }
+
+  private quit(code: number): void {
+    if (this.closed) return
+    this.close()
+    process.exitCode = code
+    this.resolveExit()
+  }
+
+  private close(): void {
+    this.closed = true
+    if (this.flushTimer) clearTimeout(this.flushTimer)
+    if (this.ticker) clearInterval(this.ticker)
+    stdin.off('keypress', this.onKey)
+    stdout.off('resize', this.onResize)
+    process.off('SIGINT', this.onSigint)
+    for (const dispose of this.disposers) dispose()
+    this.disposers.length = 0
+    this.clearFooter()
+    this.write('\x1b[?2004l\x1b[?25h')
+    stdin.setRawMode(false)
+    stdin.pause()
+  }
+}
+
+export async function runTui(ctx: Context, agent: Agent, model: string): Promise<void> {
+  await new Tui(ctx, agent, model).run()
+}

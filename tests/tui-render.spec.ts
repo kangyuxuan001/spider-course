@@ -1,0 +1,69 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import type { SessionEvent } from '@coridis/core'
+import {
+  layoutInput,
+  renderAssistant,
+  renderEvent,
+  renderHeader,
+  renderNotice,
+  renderToolCall,
+  renderToolResult,
+  type Layout,
+} from '../apps/cli/src/tui/render.ts'
+import { createTheme } from '../apps/cli/src/tui/theme.ts'
+
+const layout: Layout = { columns: 80, theme: createTheme(false) }
+
+test('renders a user message with the prompt glyph', () => {
+  const event: SessionEvent = {
+    seq: 1,
+    at: 1,
+    type: 'user/message',
+    message: { role: 'user', content: [{ type: 'text', text: '你好' }] },
+  }
+  assert.deepEqual(renderEvent(event, layout), ['› 你好'])
+})
+
+test('renders assistant text as an indented block', () => {
+  assert.deepEqual(renderAssistant('第一行\n第二行', layout), ['• 第一行', '  第二行'])
+})
+
+test('renders tool calls with a compact argument summary', () => {
+  assert.deepEqual(renderToolCall('read', '{"path":"README.md"}', layout), ['  ↳ read README.md'])
+})
+
+test('renders tool results with status and remaining line count', () => {
+  assert.deepEqual(renderToolResult('ok\nmore', false, layout), ['    └ ok (+1 行) ✓'])
+  assert.deepEqual(renderToolResult('boom', true, layout), ['    └ boom ✗'])
+  assert.deepEqual(renderToolResult('', false, layout), ['    └ (空) ✓'])
+})
+
+test('renders notices with the warning glyph', () => {
+  assert.deepEqual(renderNotice('已中断', layout), ['! 已中断'])
+})
+
+test('sanitizes model-controlled header, tool name and arguments', () => {
+  assert.equal(
+    renderHeader('m\x1b[31m', '/tmp/\x1b[31mred', layout),
+    'coridis 0.0.0 · m · /tmp/red',
+  )
+  assert.deepEqual(renderToolCall('re\x1b]0;x\x07ad', '{"path":"a\\u001b[31mb"}', layout), [
+    '  ↳ read ab',
+  ])
+})
+
+test('lays out input wrapping and cursor position', () => {
+  const wide = layoutInput('中文ab', 2, layout)
+  assert.deepEqual(wide.lines, ['› 中文ab'])
+  assert.equal(wide.row, 0)
+  assert.equal(wide.column, 6)
+
+  const wrapped = layoutInput('ab cd', 5, { columns: 5, theme: createTheme(false) })
+  assert.deepEqual(wrapped.lines, ['› ab ', '  cd'])
+  assert.equal(wrapped.row, 1)
+  assert.equal(wrapped.column, 4)
+
+  const emoji = layoutInput('😀😀', 0, { columns: 5, theme: createTheme(false) })
+  assert.deepEqual(emoji.lines, ['› 😀', '  😀'])
+})

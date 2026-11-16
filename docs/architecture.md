@@ -118,7 +118,7 @@ turn/end
 3. `core/tools.ts` + `@coridis/fs`：第一个工具 `read`。
 4. `@coridis/web`：`web_search`、`web_fetch`。
 5. `core/agent.ts` + `core/agent-loop.ts`：step/turn 与工具调用闭环。
-6. `apps/cli` + `cordis.yml`：组合并启动 REPL。
+6. `apps/cli` + `cordis.yml`：组合并启动一次性任务或交互式聊天。
 7. 持久化、权限、压缩、子 agent 等，按独立包加入。
 
 第 1–6 步已实现；第 7 步未开始。
