@@ -1,10 +1,11 @@
 {
   "name": "@coridis/cli",
-  "description": "coridis command-line launcher",
+  "description": "dsh command-line launcher",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "bin": {
+    "dsh": "./lib/bin.js",
     "coridis": "./lib/bin.js"
   },
   "main": "lib/index.js",

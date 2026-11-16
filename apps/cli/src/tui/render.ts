@@ -28,7 +28,7 @@ function messageText(message: SessionMessage): string {
 }
 
 export function renderHeader(model: string, cwd: string, layout: Layout): string {
-  const lead = `coridis 0.0.0 · ${sanitize(model)} · `
+  const lead = `dsh 0.0.0 · ${sanitize(model)} · `
   const room = layout.columns - visibleWidth(lead)
   const dir = room > 1 ? truncateLeft(sanitize(cwd), room) : ''
   return truncate(`${lead}${dir}`, layout.columns)

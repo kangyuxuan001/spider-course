@@ -6,7 +6,7 @@
 
 **目标**
 
-- 提供两个入口：`coridis` 进入交互式聊天，`coridis prompt <text…>` 执行一次性任务。
+- 提供两个入口：`dsh` 进入交互式聊天，`dsh prompt <text…>` 执行一次性任务。
 - 在交互模式下提供可滚动的终端界面，流式显示回复，工具调用逐条可见。
 - 键盘即可完成全部操作，不依赖鼠标或全屏编辑器。
 - 与现有 `agentLoop.run()`、`session/event`、`llm/stream` 对齐，不改 core 契约。
@@ -21,25 +21,25 @@
 
 ## 2. 启动模式与参数
 
-本仓库的二进制是 `coridis`；上游 `dsh` 的两个入口与下表命令形状一致。
+本仓库主命令是 `dsh`，并保留 `coridis` 兼容别名；两个入口与下表命令形状一致。
 
 | 命令 | 模式 | stdout |
 |---|---|---|
-| `coridis` | 交互式聊天 | TUI 帧 |
-| `coridis prompt <text…>` | 一次性任务 | 仅最终回答 |
+| `dsh` | 交互式聊天 | TUI 帧 |
+| `dsh prompt <text…>` | 一次性任务 | 仅最终回答 |
 
 ### 解析规则
 
 - `--config <path>`、`--model <id>`、`--dump-config` 只能出现在子命令之前。
 - 首个非选项参数必须是 `prompt`；它之后的参数不再解析选项，按原样以单个空格连接成任务文本。
-- 裸调用携带位置参数是用法错误，提示把任务改写为 `coridis prompt "…"`。
-- `coridis prompt` 缺少文本是用法错误，提示 `coridis prompt "…"`。
+- 裸调用携带位置参数是用法错误，提示把任务改写为 `dsh prompt "…"`。
+- `dsh prompt` 缺少文本是用法错误，提示 `dsh prompt "…"`。
 - `--dump-config` 打印组合后退出，跳过 TUI 与 turn；其余参数仍需满足解析规则。
-- 用法错误以 `coridis: ` 前缀写 stderr，退出码 2。
+- 用法错误以 `dsh: ` 前缀写 stderr，退出码 2。
 
 ### 交互模式
 
-- `stdin` 与 `stdout` 都必须是 TTY；否则退出码 2，并提示改用 `coridis prompt`。
+- `stdin` 与 `stdout` 都必须是 TTY；否则退出码 2，并提示改用 `dsh prompt`。
 - 启动后按后文 TUI 规则渲染；`NO_COLOR`、`TERM=dumb` 只影响颜色，不影响布局与按键。
 - `--model` 与配置文件里的模型一致地作用于本进程创建的 agent。
 
@@ -68,7 +68,7 @@
 ## 4. 布局
 
 ```text
-coridis 0.0.0 · deepseek-chat · ~/project
+dsh 0.0.0 · deepseek-chat · ~/project
 ────────────────────────────────────────────────────────────
 › 总结一下这个仓库的结构
 
@@ -262,13 +262,13 @@ apps/cli/src/
 
 ## 13. 验收
 
-- [x] `pnpm coridis` 在 TTY 启动后显示头部、`› ` 输入与快捷键，输入回车得到流式回复。
+- [x] `pnpm dsh` 在 TTY 启动后显示头部、`› ` 输入与快捷键，输入回车得到流式回复。
 - [x] 工具调用按 `↳` / `└` 逐条出现，成功与失败可区分。
 - [x] `Esc` 中断后回到 `idle`，转录区无重复的未提交文本。
 - [x] `NO_COLOR=1` 与 40 列终端下内容仍完整、无控制字符泄漏。
-- [x] `coridis prompt "…"` 在管道下 stdout 只有回答，成功时 stderr 为空、退出码 0。
-- [x] `coridis "…"` 报用法错误并提示改用 `coridis prompt`；无 TTY 的裸调用退出码 2。
-- [x] `coridis prompt` 缺文本、未知选项均以退出码 2 失败。
+- [x] `dsh prompt "…"` 在管道下 stdout 只有回答，成功时 stderr 为空、退出码 0。
+- [x] `dsh "…"` 报用法错误并提示改用 `dsh prompt`；无 TTY 的裸调用退出码 2。
+- [x] `dsh prompt` 缺文本、未知选项均以退出码 2 失败。
 - [x] `Ctrl-C` 不会把终端留在 raw mode，退出后 shell 提示符正常。
 
 ## 14. 后续版本

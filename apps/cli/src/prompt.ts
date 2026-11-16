@@ -16,7 +16,7 @@ function printReply(result: TurnResult): void {
     break
   }
   if (result.truncated) {
-    stderr.write(`coridis: 已达到 ${result.steps} 步上限，本轮输出不完整\n`)
+    stderr.write(`dsh: 已达到 ${result.steps} 步上限，本轮输出不完整\n`)
   }
 }
 

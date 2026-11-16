@@ -1,5 +1,5 @@
 ---
-description: "coridis 命令行启动器：加载标准 Cordis 配置，运行一次性或交互式会话。"
+description: "dsh 命令行启动器：加载标准 Cordis 配置，运行一次性或交互式会话。"
 kind: "package-reference"
 ---
 
@@ -7,27 +7,28 @@ kind: "package-reference"
 
 ## Summary
 
-提供 `coridis` 可执行文件。它读取一份普通 Cordis 配置（默认仓库根的 `cordis.yml`），加载其中的插件行，创建一个 agent 并驱动对话。没有 profile、bundle patch 或隐式覆盖。
+提供 `dsh` 可执行文件，并保留 `coridis` 兼容别名。它读取一份普通 Cordis 配置（默认仓库根的 `cordis.yml`），加载其中的插件行，创建一个 agent 并驱动对话。没有 profile、bundle patch 或隐式覆盖。
 
 ## 用法
 
 ```sh
-pnpm coridis                          # 交互式聊天，需要 TTY
-pnpm coridis prompt "总结 https://example.com"
-pnpm coridis --model deepseek-reasoner prompt "解释 packages/core/src/tools.ts"
-pnpm coridis --config ./my.yml prompt "换个组合跑"
-pnpm coridis --dump-config
+./dsh                                 # 交互式聊天，需要 TTY
+pnpm dsh                              # 同上
+pnpm dsh prompt "总结 https://example.com"
+pnpm dsh --model deepseek-reasoner prompt "解释 packages/core/src/tools.ts"
+pnpm dsh --config ./my.yml prompt "换个组合跑"
+pnpm dsh --dump-config
 ```
 
 `--config`、`--model`、`--dump-config` 只能放在 `prompt` 之前；`prompt` 之后的参数不再解析选项，按原样以单个空格连接成任务文本。裸调用携带位置参数是用法错误。
 
-`pnpm coridis` 通过 `tsx` 直接运行源码；配置中的 `@coridis/*` 由 loader 按 package exports 解析到 `lib/`，所以修改包源码后要先 `pnpm build`。
+`pnpm dsh` 通过 `tsx` 直接运行源码；配置中的 `@coridis/*` 由 loader 按 package exports 解析到 `lib/`，所以修改包源码后要先 `pnpm build`。`coridis` 与 `dsh` 指向同一个入口。
 
 ## 启动流程
 
 1. 解析参数（`src/args.ts`）：`--config`、`--model`、`--dump-config`、`prompt` 子命令。
 2. `--dump-config` 打印组合后的插件行并退出。
-3. 交互模式先校验 `stdin` / `stdout` 都是 TTY；非 TTY 以退出码 2 提示改用 `coridis prompt`。
+3. 交互模式先校验 `stdin` / `stdout` 都是 TTY；非 TTY 以退出码 2 提示改用 `dsh prompt`。
 4. 读取配置行；`--model` 只改写 `@coridis/llm` 行的 `config.model`。
 5. 创建 root `Context`，挂载 `@cordisjs/plugin-loader` 并加载这些行。
 6. 用 `ctx.sessions.create()` 建会话并创建 agent。

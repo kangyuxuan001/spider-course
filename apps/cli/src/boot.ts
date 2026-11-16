@@ -24,7 +24,7 @@ function modelLabel(entries: readonly EntryInput[], override?: string): string {
  */
 export async function boot(options: CliOptions): Promise<void> {
   if (options.mode === 'chat' && (!stdin.isTTY || !stdout.isTTY)) {
-    throw new UsageError('交互模式需要 TTY；一次性任务请用 coridis prompt "…"')
+    throw new UsageError('交互模式需要 TTY；一次性任务请用 dsh prompt "…"')
   }
 
   const entries = loadEntries(options.configPath, options.model)

@@ -46,7 +46,7 @@ test('renders notices with the warning glyph', () => {
 test('sanitizes model-controlled header, tool name and arguments', () => {
   assert.equal(
     renderHeader('m\x1b[31m', '/tmp/\x1b[31mred', layout),
-    'coridis 0.0.0 · m · /tmp/red',
+    'dsh 0.0.0 · m · /tmp/red',
   )
   assert.deepEqual(renderToolCall('re\x1b]0;x\x07ad', '{"path":"a\\u001b[31mb"}', layout), [
     '  ↳ read ab',

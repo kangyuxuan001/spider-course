@@ -1,4 +1,4 @@
-/** `coridis` 命令行参数。 */
+/** `dsh` 命令行参数。 */
 
 export const DEFAULT_CONFIG_PATH = 'cordis.yml'
 
@@ -53,7 +53,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
     } else if (arg.startsWith('-')) {
       throw new UsageError(`unknown option: ${arg}`)
     } else {
-      throw new UsageError(`未知命令 "${arg}"；一次性任务请用 coridis prompt "${arg}"`)
+      throw new UsageError(`未知命令 "${arg}"；一次性任务请用 dsh prompt "${arg}"`)
     }
   }
 
@@ -66,6 +66,6 @@ export function parseArgs(argv: readonly string[]): CliOptions {
   if (index >= argv.length) return { mode: 'chat', ...common }
 
   const prompt = argv.slice(index + 1).join(' ')
-  if (!prompt) throw new UsageError('prompt 缺少任务文本；用法：coridis prompt "…"')
+  if (!prompt) throw new UsageError('prompt 缺少任务文本；用法：dsh prompt "…"')
   return { mode: 'prompt', prompt, ...common }
 }

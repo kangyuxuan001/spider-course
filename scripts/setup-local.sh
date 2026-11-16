@@ -92,6 +92,7 @@ exec "$LOCAL/node/bin/node" "$LOCAL/pnpm/node_modules/pnpm/bin/pnpm.cjs" "\$@"
 EOF
 
   chmod +x "$LOCAL/bin/node" "$LOCAL/bin/npm" "$LOCAL/bin/npx" "$LOCAL/bin/pnpm"
+  ln -sfn "$ROOT/dsh" "$LOCAL/bin/dsh"
 }
 
 install_node

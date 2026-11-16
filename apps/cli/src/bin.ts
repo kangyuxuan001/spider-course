@@ -4,6 +4,6 @@ import { main } from './index.ts'
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)
-  console.error(error instanceof UsageError ? `coridis: ${message}` : message)
+  console.error(error instanceof UsageError ? `dsh: ${message}` : message)
   process.exitCode = error instanceof UsageError ? 2 : 1
 })

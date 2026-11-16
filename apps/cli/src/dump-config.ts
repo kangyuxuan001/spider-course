@@ -1,4 +1,4 @@
-/** `coridis --dump-config`：打印将要加载的插件行，便于诊断。 */
+/** `dsh --dump-config`：打印将要加载的插件行，便于诊断。 */
 
 import type { CliOptions } from './args.ts'
 import { loadEntries } from './config.ts'

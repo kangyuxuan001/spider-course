@@ -32,7 +32,7 @@ test('joins the task text and stops parsing options after prompt', () => {
 test('rejects positional task text without the prompt subcommand', () => {
   assert.throws(() => parseArgs(['总结一下']), (error: unknown) => {
     assert.ok(error instanceof UsageError)
-    assert.match(error.message, /coridis prompt/)
+    assert.match(error.message, /dsh prompt/)
     return true
   })
 })

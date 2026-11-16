@@ -17,6 +17,7 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "lint": "oxlint .",
+    "dsh": "node --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
     "coridis": "node --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
     "clean": "rm -rf packages/*/lib apps/*/lib *.tsbuildinfo packages/*/*.tsbuildinfo apps/*/*.tsbuildinfo",
     "setup:local": "bash scripts/setup-local.sh"

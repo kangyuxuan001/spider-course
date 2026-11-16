@@ -30,7 +30,8 @@
 ```text
 .
 ├── apps/
-│   └── cli/                  # coridis 可执行入口
+│   └── cli/                  # dsh / coridis 可执行入口
+├── dsh                         # 可直接执行的启动脚本
 ├── docs/
 │   ├── architecture.md        # 架构总览
 │   ├── cordis-tutorial.md     # Cordis 案例教程
@@ -90,10 +91,10 @@ cd coridis
 corepack enable                     # 按 packageManager 启用 pnpm；失败时用 npm i -g pnpm@11.28.5
 pnpm bootstrap                      # pnpm install && pnpm build
 cp .env.example .env                # 填入自己的 DEEPSEEK_API_KEY
-pnpm coridis prompt "总结 https://example.com 的内容"
+pnpm dsh prompt "总结 https://example.com 的内容"
 ```
 
-`pnpm bootstrap` 会同时安装依赖并构建；`pnpm coridis` 通过 loader 按 package exports 加载 `lib/`，所以改源码后需要重新 `pnpm build`。
+`pnpm bootstrap` 会同时安装依赖并构建；`pnpm dsh` 通过 loader 按 package exports 加载 `lib/`，所以改源码后需要重新 `pnpm build`。`coridis` 保留为兼容别名，两个命令等价。
 
 不想装 Node/pnpm 到系统时，可以改用项目内工具链：
 
@@ -101,20 +102,24 @@ pnpm coridis prompt "总结 https://example.com 的内容"
 bash scripts/setup-local.sh
 export PATH="$PWD/.local/bin:$PATH"
 pnpm bootstrap
+dsh
 ```
+
+`setup-local.sh` 会在 `.local/bin/` 中建立 `dsh` 软链接；把该目录加入 `PATH` 后可直接运行裸命令 `dsh`。
 
 ## 常用命令
 
 ```sh
-pnpm coridis                    # 交互式聊天，需要 TTY
-pnpm coridis prompt "总结…"     # 一次性任务，stdout 只输出回答
+./dsh                           # 交互式聊天，需要 TTY
+pnpm dsh                        # 同上
+pnpm dsh prompt "总结…"         # 一次性任务，stdout 只输出回答
 pnpm test                       # vitest
 pnpm lint                       # oxlint
 pnpm typecheck                  # 只做类型检查
 pnpm clean                      # 删除构建产物
 ```
 
-`pnpm coridis` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。
+`pnpm dsh` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。
 
 交互模式在 TTY 中启动聊天界面，支持斜杠命令（`/help`、`/clear`、`/quit`）与 `Esc` 中断；`--config`、`--model`、`--dump-config` 等选项必须放在 `prompt` 之前。裸调用携带位置参数会报用法错误，非 TTY 下的交互调用退出码为 2。完整行为见 [docs/tui-style.md](docs/tui-style.md)。
 
