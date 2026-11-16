@@ -48,8 +48,9 @@
 │   ├── fs/                   # fs seam + 本地 provider + read 工具
 │   └── web/                  # web seam + fetch/search provider + web 工具
 ├── src/
-│   ├── attachment/           # DSH attachment seam 参考副本（尚未接入构建）
-│   └── core/                 # DSH core + llm 参考副本（尚未接入构建）
+│   ├── core/                 # DSH core + llm 参考副本（尚未接入构建）
+│   └── plugins/
+│       └── attachment/       # DSH attachment seam 参考副本（尚未接入构建）
 ├── tests/                    # 跨包契约测试
 ├── .env.example              # 环境变量模板（复制为 .env）
 ├── .node-version             # 项目内 Node 版本
