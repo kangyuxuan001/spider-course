@@ -229,13 +229,23 @@ enter 发送 · esc 中断 · ctrl-c 清空/退出 · /help
 
 ## 12. 代码落点
 
-| 文件 | 职责 |
-|---|---|
-| `apps/cli/src/args.ts` | 子命令与选项解析、模式判定、用法错误 |
-| `apps/cli/src/tui/format.ts` | 清洗、可见宽度、折行、截断、颜色 token |
-| `apps/cli/src/tui/render.ts` | 转录追加、live 块、状态行、输入区的增量写入 |
-| `apps/cli/src/tui/run.ts` | raw mode、按键、历史、命令分发、事件订阅、turn 生命周期 |
-| `apps/cli/src/boot.ts` | 交互模式进入 TUI；`prompt` 模式运行单个 turn 并输出最终回答 |
+TUI 属于展示层，不进入 `packages/`，也不改 core 契约。最终结构：
+
+```text
+apps/cli/src/
+├── bin.ts            # 进程入口：UsageError → 退出码 2，其余启动错误 → 1
+├── index.ts          # parseArgs → dumpConfig → boot 的分发
+├── args.ts           # 子命令、选项位置、模式判定、UsageError
+├── boot.ts           # 共享启动：loader / session / agent；按模式分发；信号处理
+├── prompt.ts         # 一次性任务：运行单 turn，输出最终回答
+├── config.ts         # 读取 Cordis 配置（不变）
+├── dump-config.ts    # 打印组合后的插件行（不变）
+└── tui/
+    ├── theme.ts      # SGR token；NO_COLOR / TERM=dumb 退化
+    ├── format.ts     # 纯函数：清洗、可见宽度、折行、截断、参数摘要
+    ├── render.ts     # 纯函数：事件 → 行；Screen 增量写入与光标控制
+    └── run.ts        # TTY 校验、raw mode、按键、历史、命令、订阅、turn 生命周期
+```
 
 测试放在 `tests/`：
 
