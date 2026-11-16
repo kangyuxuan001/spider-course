@@ -35,7 +35,7 @@
 │   ├── architecture.md        # 架构总览
 │   ├── cordis-tutorial.md     # Cordis 案例教程
 │   ├── product-requirements.md # 产品需求
-│   └── tui-style.md           # TUI 样式设计
+│   └── tui-style.md           # 命令行聊天与 TUI 设计
 ├── packages/
 │   ├── core/                 # 会话 / prompt / 工具 / agent / loop
 │   │   └── src/
@@ -112,7 +112,7 @@ pnpm typecheck                  # 只做类型检查
 pnpm clean                      # 删除构建产物
 ```
 
-`pnpm coridis` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。
+`pnpm coridis` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。一次性任务与交互模式的目标命令形状见 [docs/tui-style.md](docs/tui-style.md)（`coridis` / `coridis prompt …`）；当前实现仍按位置参数接收任务。
 
 > 本仓库用 pnpm workspace；`.npmrc` 中的 `legacy-peer-deps=true` 只为兼容 npm 解析 vitest 的 optional peer，不影响 pnpm。
 
