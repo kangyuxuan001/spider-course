@@ -121,7 +121,7 @@ pnpm clean                      # 删除构建产物
 
 `pnpm dsh` 用 `tsx` 直接运行 `apps/cli/src/bin.ts`，但配置里的 `@coridis/*` 由 `@cordisjs/plugin-loader` 按包导出解析到 `lib/`，因此修改源码后要先 `pnpm build`。没有 `DEEPSEEK_API_KEY` 时启动会给出明确错误。
 
-交互模式在 TTY 中启动聊天界面，支持斜杠命令（`/help`、`/clear`、`/quit`）与 `Esc` 中断；`--config`、`--model`、`--dump-config` 等选项必须放在 `prompt` 之前。裸调用携带位置参数会报用法错误，非 TTY 下的交互调用退出码为 2。完整行为见 [docs/tui-style.md](docs/tui-style.md)。
+交互模式在 TTY 中启动聊天界面，支持 `Enter` 发送、`Shift-Enter` 换行、`Esc` 中断，以及斜杠命令（`/help`、`/clear`、`/quit`）；`--config`、`--model`、`--dump-config` 等选项必须放在 `prompt` 之前。裸调用携带位置参数会报用法错误，非 TTY 下的交互调用退出码为 2。完整行为见 [docs/tui-style.md](docs/tui-style.md)。
 
 > 本仓库用 pnpm workspace；`.npmrc` 中的 `legacy-peer-deps=true` 只为兼容 npm 解析 vitest 的 optional peer，不影响 pnpm。
 

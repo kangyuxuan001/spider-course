@@ -96,7 +96,7 @@ enter 发送 · esc 中断 · ctrl-c 清空/退出 · /help
 | 转录区 | 剩余高度 | 已提交的 user / assistant / tool / notice，可随终端滚回 |
 | 状态行 | 0–1 | 仅忙碌时显示：spinner、阶段、`step N · Xs` |
 | 输入区 | 1+ | `› ` 提示符 + 当前输入，长文本按宽度折行 |
-| 快捷键 | 1 | 固定提示，dim；窄终端只保留 `enter · esc · /help` |
+| 快捷键 | 1 | 固定提示，dim；窄终端只保留 `enter · shift-enter · /help` |
 
 头部与快捷键是启动时写一次的；状态行和输入区原地刷新；转录只追加。
 
@@ -134,7 +134,7 @@ enter 发送 · esc 中断 · ctrl-c 清空/退出 · /help
 - 可见宽度按 Unicode East Asian Width 计算：宽字符 2 列，组合字符 0 列，其余 1 列。
 - 正文在 `columns - 2` 内折行，续行与首行同缩进；不按字节截断。
 - 单行内容（工具参数、结果摘要、目录）超过宽度时以 `…` 截断，不折行。
-- 终端宽度小于 40 列时隐藏状态行的耗时部分，快捷键只留 `enter · esc · /help`。
+- 终端宽度小于 40 列时隐藏状态行的耗时部分，快捷键只留 `enter · shift-enter · /help`。
 
 ## 6. 消息呈现
 
@@ -171,15 +171,20 @@ enter 发送 · esc 中断 · ctrl-c 清空/退出 · /help
 | 按键 | idle | 忙碌 |
 |---|---|---|
 | `Enter` | 提交输入 | 忽略 |
+| `Shift-Enter` | 插入换行 | 忽略 |
+| `Alt-Enter` / `Ctrl-J` | 插入换行（终端不支持增强按键时的替代） | 忽略 |
 | `Esc` | 无操作 | 中止当前 turn |
 | `Ctrl-C` | 输入非空则清空；输入为空则退出 | 中止当前 turn |
 | `Ctrl-D` | 退出（输入为空时） | 忽略 |
 | `↑` / `↓` | 浏览输入历史 | 忽略 |
-| `←` / `→` / `Home` / `End` | 移动光标 | 忽略 |
+| `←` / `→` | 移动光标 | 忽略 |
+| `Home` / `End` | 移动到当前行首 / 行尾 | 忽略 |
 | `Ctrl-L` | 清屏并重绘头部与快捷键 | 同左 |
 | `Backspace` / `Delete` | 删除字符 | 忽略 |
 
-输入逻辑上是单行，超过宽度时折行显示。启用 bracketed paste（`\x1b[?2004h`），粘贴内容里的换行替换为空格；退出前关闭。多行编辑留给后续版本。
+输入支持显式换行，超过宽度时继续折行。启动时请求 kitty keyboard protocol（`\x1b[>1u`），以便区分 `Enter` 与 `Shift-Enter`；退出时 pop（`\x1b[<u`）。不支持该协议的终端会把两者都发成普通回车，此时 `Shift-Enter` 无法区分，使用 `Alt-Enter` 或 `Ctrl-J` 换行。
+
+启用 bracketed paste（`\x1b[?2004h`），粘贴内容保留换行，退出前关闭。完整的编辑器能力（选区、撤销、鼠标）留给后续版本。
 
 ### 斜杠命令
 
@@ -249,6 +254,7 @@ apps/cli/src/
     ├── theme.ts      # SGR token；NO_COLOR / TERM=dumb 退化
     ├── format.ts     # 纯函数：清洗、可见宽度、折行、截断、参数摘要
     ├── render.ts     # 纯函数：事件 → 行；输入区布局
+    ├── keys.ts       # 纯函数：kitty CSI u 按键序列解析
     └── run.ts        # raw mode、按键、历史、命令、订阅、turn 生命周期、footer / live 重绘
 ```
 
@@ -257,12 +263,14 @@ apps/cli/src/
 - `cli-args.spec.ts`：两种入口、选项位置、任务文本原样连接、用法错误。
 - `tui-format.spec.ts`：ANSI/控制字符清洗、CJK 宽度、折行、截断。
 - `tui-render.spec.ts`：事件序列到行的纯函数映射、工具成功/失败、空结果、输入折行与光标。
+- `tui-keys.spec.ts`：kitty `Enter` / `Shift-Enter` / 控制键序列解析。
 
 按键与 raw mode 不做自动化测试，用固定事件序列对纯函数做断言。
 
 ## 13. 验收
 
 - [x] `pnpm dsh` 在 TTY 启动后显示头部、`› ` 输入与快捷键，输入回车得到流式回复。
+- [x] `Shift-Enter` 插入换行，`Enter` 提交；不支持 kitty 协议的终端可用 `Alt-Enter` / `Ctrl-J`。
 - [x] 工具调用按 `↳` / `└` 逐条出现，成功与失败可区分。
 - [x] `Esc` 中断后回到 `idle`，转录区无重复的未提交文本。
 - [x] `NO_COLOR=1` 与 40 列终端下内容仍完整、无控制字符泄漏。
@@ -273,4 +281,4 @@ apps/cli/src/
 
 ## 14. 后续版本
 
-审批弹窗、Markdown/代码块、diff、token 与上下文占用、会话持久化与切换、多行编辑器、`@` 文件补全、主题；以及一次性任务的流式输出、JSON 输出和从 stdin 读取任务。它们各自新增组件，不改动 v1 的转录与状态机。
+审批弹窗、Markdown/代码块、diff、token 与上下文占用、会话持久化与切换、完整多行编辑器（选区、撤销、鼠标）、`@` 文件补全、主题；以及一次性任务的流式输出、JSON 输出和从 stdin 读取任务。它们各自新增组件，不改动 v1 的转录与状态机。

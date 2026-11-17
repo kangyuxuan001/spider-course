@@ -98,7 +98,7 @@ export interface InputLayout {
   readonly column: number
 }
 
-/** 计算输入框的显示行与光标位置；`value` 必须是已清洗的单行文本。 */
+/** 计算输入框的显示行与光标位置；保留显式换行并按宽度折行。 */
 export function layoutInput(value: string, cursor: number, layout: Layout): InputLayout {
   const limit = Math.max(1, layout.columns - 2)
   const contents: string[] = []
@@ -113,6 +113,14 @@ export function layoutInput(value: string, cursor: number, layout: Layout): Inpu
     if (index === cursor) {
       cursorRow = row
       cursorColumn = used
+    }
+    if (char === '\n') {
+      contents.push(current)
+      current = ''
+      used = 0
+      row += 1
+      index += 1
+      continue
     }
     const size = charWidth(char)
     if (used + size > limit && used > 0) {
@@ -140,8 +148,10 @@ export function layoutInput(value: string, cursor: number, layout: Layout): Inpu
 export function renderHints(layout: Layout): string {
   const text =
     layout.columns < 40
-      ? 'enter · esc · /help'
-      : 'enter 发送 · esc 中断 · ctrl-c 清空/退出 · /help'
+      ? 'enter · shift-enter · /help'
+      : layout.columns < 100
+        ? 'enter 发送 · shift-enter 换行 · esc 中断 · /help'
+        : 'enter 发送 · shift-enter 换行 · esc 中断 · ctrl-c 清空/退出 · /help'
   return layout.theme.dim(truncate(text, layout.columns))
 }
 

@@ -66,4 +66,14 @@ test('lays out input wrapping and cursor position', () => {
 
   const emoji = layoutInput('😀😀', 0, { columns: 5, theme: createTheme(false) })
   assert.deepEqual(emoji.lines, ['› 😀', '  😀'])
+
+  const multiline = layoutInput('ab\ncd', 5, layout)
+  assert.deepEqual(multiline.lines, ['› ab', '  cd'])
+  assert.equal(multiline.row, 1)
+  assert.equal(multiline.column, 4)
+
+  const blank = layoutInput('a\n\nb', 4, layout)
+  assert.deepEqual(blank.lines, ['› a', '  ', '  b'])
+  assert.equal(blank.row, 2)
+  assert.equal(blank.column, 3)
 })

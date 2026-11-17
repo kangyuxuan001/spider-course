@@ -7,6 +7,7 @@ import type { Agent, SessionEvent, TurnResult } from '@coridis/core'
 import type { StreamChunk } from '@coridis/llm'
 import type { Context } from 'cordis'
 import { sanitize, wrap } from './format.ts'
+import { isNewlineSequence, kittyAction, type KeyAction } from './keys.ts'
 import {
   layoutInput,
   renderAssistant,
@@ -92,7 +93,8 @@ class Tui {
       }),
       this.ctx.on('llm/stream', (_options, next) => this.observe(next)),
     )
-    this.write('\x1b[?2004h')
+    // shortcut: 依赖 kitty protocol 区分 Shift+Enter；不支持的终端回退到 Alt+Enter / Ctrl+J。
+    this.write('\x1b[?2004h\x1b[>1u')
     this.drawHeader()
     this.drawFooter()
   }
@@ -109,8 +111,18 @@ class Tui {
     }
     if (this.pasting) {
       if (this.busy) return
-      if (key.name === 'enter' || str === '\n' || str === '\r') this.insert(' ')
+      if (key.name === 'enter' || key.name === 'return' || str === '\n' || str === '\r') this.insert('\n')
       else if (str) this.insert(str)
+      return
+    }
+
+    const kitty = kittyAction(key.sequence)
+    if (kitty) {
+      this.handleAction(kitty)
+      return
+    }
+    if (isNewlineSequence(key.sequence)) {
+      if (!this.busy) this.insert('\n')
       return
     }
 
@@ -119,13 +131,11 @@ class Tui {
       return
     }
     if (key.ctrl && key.name === 'c') {
-      if (this.busy) this.abortTurn()
-      else if (this.input) this.setInput('')
-      else this.quit(130)
+      this.ctrlC()
       return
     }
     if (key.ctrl && key.name === 'd') {
-      if (!this.busy && !this.input) this.quit(0)
+      this.ctrlD()
       return
     }
     if (key.ctrl && key.name === 'l') {
@@ -134,6 +144,14 @@ class Tui {
     }
     if (this.busy) return
 
+    if (key.meta && (key.name === 'enter' || key.name === 'return')) {
+      this.insert('\n')
+      return
+    }
+    if (str === '\n') {
+      this.insert('\n')
+      return
+    }
     if (key.name === 'enter' || key.name === 'return') {
       this.submit()
       return
@@ -155,12 +173,13 @@ class Tui {
       return
     }
     if (key.name === 'home') {
-      this.cursor = 0
+      this.cursor = this.cursor === 0 ? 0 : this.input.lastIndexOf('\n', this.cursor - 1) + 1
       this.redrawFooter()
       return
     }
     if (key.name === 'end') {
-      this.cursor = this.input.length
+      const lineEnd = this.input.indexOf('\n', this.cursor)
+      this.cursor = lineEnd < 0 ? this.input.length : lineEnd
       this.redrawFooter()
       return
     }
@@ -178,6 +197,47 @@ class Tui {
     }
     if (key.ctrl || key.meta || !str) return
     this.insert(str)
+  }
+
+  private handleAction(action: KeyAction): void {
+    switch (action) {
+      case 'submit':
+        if (!this.busy) this.submit()
+        return
+      case 'newline':
+        if (!this.busy) this.insert('\n')
+        return
+      case 'escape':
+        if (this.busy) this.abortTurn()
+        return
+      case 'backspace':
+        if (!this.busy) this.backspace()
+        return
+      case 'tab':
+        if (!this.busy) this.insert('    ')
+        return
+      case 'ctrl-c':
+        this.ctrlC()
+        return
+      case 'ctrl-d':
+        this.ctrlD()
+        return
+      case 'ctrl-l':
+        this.clearScreenAndRedraw()
+        return
+      case 'ignore':
+        return
+    }
+  }
+
+  private ctrlC(): void {
+    if (this.busy) this.abortTurn()
+    else if (this.input) this.setInput('')
+    else this.quit(130)
+  }
+
+  private ctrlD(): void {
+    if (!this.busy && !this.input) this.quit(0)
   }
 
   private readonly onResize = (): void => {
@@ -404,7 +464,7 @@ class Tui {
   }
 
   private insert(text: string): void {
-    const clean = sanitize(text).replace(/\r?\n/g, ' ').replace(/\t/g, '    ')
+    const clean = sanitize(text).replace(/\t/g, '    ')
     if (!clean) return
     this.input = this.input.slice(0, this.cursor) + clean + this.input.slice(this.cursor)
     this.cursor += clean.length
@@ -495,7 +555,7 @@ class Tui {
       '  /help   显示帮助',
       '  /clear  新建会话',
       '  /quit   退出',
-      '快捷键：enter 发送 · esc 中断 · ctrl-c 清空/退出 · ctrl-d 退出',
+      '快捷键：enter 发送 · shift-enter 换行 · esc 中断 · ctrl-c 清空/退出 · ctrl-d 退出',
     ].flatMap((line) => wrap(line, layout.columns))
     this.appendLines(lines)
   }
@@ -578,7 +638,7 @@ class Tui {
     for (const dispose of this.disposers) dispose()
     this.disposers.length = 0
     this.clearFooter()
-    this.write('\x1b[?2004l\x1b[?25h')
+    this.write('\x1b[<u\x1b[?2004l\x1b[?25h')
     stdin.setRawMode(false)
     stdin.pause()
   }

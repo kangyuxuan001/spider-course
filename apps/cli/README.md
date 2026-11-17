@@ -41,7 +41,8 @@ pnpm dsh --dump-config
 - 顶部显示版本、模型与当前目录；转录区只追加 user / assistant / tool / notice；底部是输入区与快捷键。
 - 回复流式预览来自 `llm/stream`，正式转录来自 `session/event`；`Esc` 中断后丢弃未完成的 live 块。
 - 斜杠命令：`/help`、`/clear`（新建会话）、`/quit`。
-- 启用 bracketed paste；粘贴的换行合并为空格。不使用备用屏幕，退出后历史保留。
+- `Enter` 发送，`Shift-Enter` 换行；启动时请求 kitty keyboard protocol，不支持的终端可用 `Alt-Enter` 或 `Ctrl-J`。
+- 启用 bracketed paste；粘贴内容保留换行。不使用备用屏幕，退出后历史保留。
 - `NO_COLOR` 或 `TERM=dumb` 关闭颜色，不改变布局与按键。
 - shortcut：live 块每次整块重绘，流式输出超过一屏时可能闪烁或覆盖可见历史。
 
