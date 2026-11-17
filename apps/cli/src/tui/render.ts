@@ -6,6 +6,7 @@ import {
   charWidth,
   resultSummary,
   sanitize,
+  stripAnsi,
   summarizeArgs,
   truncate,
   truncateLeft,
@@ -34,8 +35,22 @@ export function renderHeader(model: string, cwd: string, layout: Layout): string
   return truncate(`${lead}${dir}`, layout.columns)
 }
 
-export function renderRule(layout: Layout): string {
-  return layout.theme.dim('─'.repeat(Math.max(1, layout.columns)))
+export function renderPanelTop(title: string, layout: Layout, face?: string): string {
+  const label = truncate(` ${face ? `${face} ` : ''}${title} `, Math.max(0, layout.columns - 3))
+  const fill = Math.max(0, layout.columns - 3 - visibleWidth(label))
+  const paint = face ? layout.theme.accent : layout.theme.dim
+  return `${layout.theme.dim('┌─')}${paint(label)}${layout.theme.dim(`${'─'.repeat(fill)}┐`)}`
+}
+
+export function renderPanelBottom(layout: Layout): string {
+  return layout.theme.dim(`└${'─'.repeat(Math.max(0, layout.columns - 2))}┘`)
+}
+
+export function renderPanelLine(text: string, layout: Layout): string {
+  const inner = Math.max(0, layout.columns - 4)
+  const fitted = visibleWidth(text) <= inner ? text : truncate(stripAnsi(text), inner)
+  const pad = ' '.repeat(Math.max(0, inner - visibleWidth(fitted)))
+  return `${layout.theme.dim('│')} ${fitted}${pad} ${layout.theme.dim('│')}`
 }
 
 export function renderUser(text: string, layout: Layout): string[] {

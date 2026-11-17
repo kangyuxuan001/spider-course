@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { SessionEvent } from '@coridis/core'
+import { visibleWidth } from '../apps/cli/src/tui/format.ts'
 import {
   layoutInput,
   renderAssistant,
   renderEvent,
   renderHeader,
   renderNotice,
+  renderPanelBottom,
+  renderPanelLine,
+  renderPanelTop,
   renderToolCall,
   renderToolResult,
   type Layout,
@@ -41,6 +45,24 @@ test('renders tool results with status and remaining line count', () => {
 
 test('renders notices with the warning glyph', () => {
   assert.deepEqual(renderNotice('已中断', layout), ['! 已中断'])
+})
+
+test('frames transcript and input panels at the terminal width', () => {
+  const panel: Layout = { columns: 20, theme: createTheme(false) }
+  const top = renderPanelTop('输出', panel)
+  assert.equal(visibleWidth(top), 20)
+  assert.ok(top.startsWith('┌─ 输出 '))
+  assert.ok(top.endsWith('┐'))
+
+  const input = renderPanelTop('输入', panel, '(o_o)')
+  assert.equal(visibleWidth(input), 20)
+  assert.ok(input.includes('(o_o) 输入'))
+
+  assert.equal(visibleWidth(renderPanelBottom(panel)), 20)
+  const line = renderPanelLine('› hello', panel)
+  assert.equal(visibleWidth(line), 20)
+  assert.ok(line.startsWith('│ › hello '))
+  assert.ok(line.endsWith(' │'))
 })
 
 test('sanitizes model-controlled header, tool name and arguments', () => {

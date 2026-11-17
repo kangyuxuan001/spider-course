@@ -38,7 +38,8 @@ pnpm dsh --dump-config
 
 ## 交互模式
 
-- 顶部显示版本、模型与当前目录；转录区只追加 user / assistant / tool / notice；底部是输入区与快捷键。
+- 顶部显示版本、模型与当前目录；转录区位于输出面板内，只追加 user / assistant / tool / notice；底部是输入面板与快捷键。
+- 输入面板标题带每 500ms 换帧的 ASCII 小人；输出与输入都用单线边框分隔。
 - 回复流式预览来自 `llm/stream`，正式转录来自 `session/event`；`Esc` 中断后丢弃未完成的 live 块。
 - 斜杠命令：`/help`、`/clear`（新建会话）、`/quit`。
 - `Enter` 发送，`Shift-Enter` 换行；启动时请求 kitty keyboard protocol，不支持的终端可用 `Alt-Enter` 或 `Ctrl-J`。

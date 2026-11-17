@@ -15,13 +15,16 @@ import {
   renderHeader,
   renderHints,
   renderNotice,
-  renderRule,
+  renderPanelBottom,
+  renderPanelLine,
+  renderPanelTop,
   renderStatus,
   type Layout,
 } from './render.ts'
 import { colorEnabled, createTheme, type Theme } from './theme.ts'
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
+const FACES = ['(o_o)', '(-_-)', '(^_^)', '(o.O)']
 
 function displayCwd(): string {
   const home = homedir()
@@ -48,6 +51,8 @@ class Tui {
   private toolName: string | undefined
   private turnStarted = 0
   private spinner = 0
+  private ticks = 0
+  private face = 0
   private liveText = ''
   private liveRows = 0
   private pendingLive = ''
@@ -249,9 +254,10 @@ class Tui {
     else this.quit(130)
   }
 
-  private layout(): Layout {
+  private layout(inner = false): Layout {
     const columns = stdout.columns
-    return { columns: columns && columns > 0 ? columns : 80, theme: this.theme }
+    const width = columns && columns > 0 ? columns : 80
+    return { columns: inner ? Math.max(1, width - 4) : width, theme: this.theme }
   }
 
   private write(text: string): void {
@@ -260,7 +266,7 @@ class Tui {
 
   private drawHeader(): void {
     this.write(`${renderHeader(this.model, displayCwd(), this.layout())}\n`)
-    this.write(`${renderRule(this.layout())}\n`)
+    this.write(`${renderPanelTop('输出', this.layout())}\n`)
   }
 
   private statusLine(): string | undefined {
@@ -280,8 +286,11 @@ class Tui {
 
   private tick(): void {
     if (this.closed) return
+    this.ticks += 1
     this.spinner = (this.spinner + 1) % SPINNER.length
-    if (this.busy) this.redrawFooter()
+    const faceChanged = this.ticks % 5 === 0
+    if (faceChanged) this.face = (this.face + 1) % FACES.length
+    if (this.busy || faceChanged) this.redrawFooter()
   }
 
   private clearFooter(): void {
@@ -293,18 +302,22 @@ class Tui {
   }
 
   private drawFooter(): void {
+    const layout = this.layout()
+    const input = layoutInput(this.input, this.cursor, this.layout(true))
     const status = this.statusLine()
-    const input = layoutInput(this.input, this.cursor, this.layout())
+    this.write(`${renderPanelBottom(layout)}\n`)
     if (status) this.write(`${status}\n`)
-    for (const line of input.lines) this.write(`${line}\n`)
-    this.write(renderHints(this.layout()))
-    const up = input.lines.length - input.row
+    this.write(`${renderPanelTop('输入', layout, FACES[this.face])}\n`)
+    for (const line of input.lines) this.write(`${renderPanelLine(line, layout)}\n`)
+    this.write(`${renderPanelBottom(layout)}\n`)
+    this.write(renderHints(layout))
+    const up = input.lines.length - input.row + 1
     if (up > 0) this.write(`\x1b[${up}A`)
     this.write('\r')
-    if (input.column > 0) this.write(`\x1b[${input.column + 1}G`)
+    if (input.column > 0) this.write(`\x1b[${input.column + 3}G`)
     this.write(this.busy ? '\x1b[?25l' : '\x1b[?25h')
-    this.footerAbove = (status ? 1 : 0) + input.row
-    this.footerRows = (status ? 1 : 0) + input.lines.length + 1
+    this.footerAbove = 2 + (status ? 1 : 0) + input.row
+    this.footerRows = 4 + (status ? 1 : 0) + input.lines.length
   }
 
   private redrawFooter(): void {
@@ -332,10 +345,15 @@ class Tui {
     this.pendingLive = ''
   }
 
+  private writeTranscript(lines: readonly string[]): void {
+    const layout = this.layout()
+    for (const line of lines) this.write(`${renderPanelLine(line, layout)}\n`)
+  }
+
   private appendLines(lines: readonly string[]): void {
     if (!lines.length) return
     this.clearFooter()
-    this.write(`${lines.join('\n')}\n`)
+    this.writeTranscript(lines)
     this.hasContent = true
     this.drawFooter()
   }
@@ -343,16 +361,16 @@ class Tui {
   private appendNotice(text: string, danger = false): void {
     this.clearLiveArea()
     this.resetLive()
-    const lines = renderNotice(text, this.layout(), danger)
+    const lines = renderNotice(text, this.layout(true), danger)
     if (lines.length) {
-      this.write(`${lines.join('\n')}\n`)
+      this.writeTranscript(lines)
       this.hasContent = true
     }
     this.drawFooter()
   }
 
   private appendEvent(event: SessionEvent): void {
-    const lines = renderEvent(event, this.layout())
+    const lines = renderEvent(event, this.layout(true))
     if (lines.length) this.appendLines(lines)
   }
 
@@ -366,7 +384,7 @@ class Tui {
         this.redrawFooter()
         break
       case 'user/message': {
-        const lines = renderEvent(event, this.layout())
+        const lines = renderEvent(event, this.layout(true))
         if (this.separator && this.hasContent) lines.unshift('')
         this.separator = false
         this.appendLines(lines)
@@ -421,8 +439,8 @@ class Tui {
     this.pendingLive = ''
     this.clearLiveArea()
     if (this.liveText) {
-      const lines = renderAssistant(this.liveText, this.layout())
-      this.write(`${lines.join('\n')}\n`)
+      const lines = renderAssistant(this.liveText, this.layout(true))
+      this.writeTranscript(lines)
       this.liveRows = lines.length
     }
     this.drawFooter()
@@ -432,8 +450,8 @@ class Tui {
     if (this.closed) return
     this.clearLiveArea()
     if (this.liveText) {
-      const lines = renderAssistant(this.liveText, this.layout())
-      this.write(`${lines.join('\n')}\n`)
+      const lines = renderAssistant(this.liveText, this.layout(true))
+      this.writeTranscript(lines)
       this.liveRows = lines.length
     }
     this.drawFooter()
@@ -449,8 +467,8 @@ class Tui {
     this.resetLive()
     const content = sanitize(text) || streamed
     if (content) {
-      const lines = renderAssistant(content, this.layout())
-      this.write(`${lines.join('\n')}\n`)
+      const lines = renderAssistant(content, this.layout(true))
+      this.writeTranscript(lines)
       this.hasContent = true
     }
     this.drawFooter()
@@ -549,7 +567,7 @@ class Tui {
   }
 
   private help(): void {
-    const layout = this.layout()
+    const layout = this.layout(true)
     const lines = [
       '可用命令：',
       '  /help   显示帮助',
@@ -638,6 +656,7 @@ class Tui {
     for (const dispose of this.disposers) dispose()
     this.disposers.length = 0
     this.clearFooter()
+    this.write(`${renderPanelBottom(this.layout())}\n`)
     this.write('\x1b[<u\x1b[?2004l\x1b[?25h')
     stdin.setRawMode(false)
     stdin.pause()
