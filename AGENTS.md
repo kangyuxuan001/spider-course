@@ -19,8 +19,8 @@
 
 ## 测试反馈
 
-- 测试放在 `tests/`，命名为 `*.spec.ts`，使用 `node:test`；辅助脚本不使用该后缀。
-- 显式运行指定文件，例如：`./.local/node/bin/node --import tsx --test tests/cordis.spec.ts`；不默认执行全量 `pnpm test`。
+- 测试放在 `tests/`，命名为 `*.spec.ts`，使用 `vitest`；辅助脚本不使用该后缀。
+- 用 `pnpm test` 跑全量；单文件用 `pnpm exec vitest run tests/cordis.spec.ts`。
 
 ## 开发须知
 

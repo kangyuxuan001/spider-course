@@ -20,14 +20,7 @@
 
 ## 2. “plugins” 放在哪里
 
-本仓库有两类看起来像“插件”的目录：
-
-| 目录 | 实际状态 | 是否应放新 provider |
-|---|---|---|
-| `packages/*` | 参与 `tsc -b`、由 loader 按包导出加载 | **是** |
-| `src/plugins/*` | DeepSeek Harness 的参考副本，未接入构建 | 否 |
-
-`src/plugins/providers/deepseek` 是上游 DSH 适配器的逐文件参考副本，仍引用本仓库没有的 `@deepseek-ai/*` 包。把新搜索 provider 放进那里不会被编译、不会被 `cordis.yml` 加载，也会形成第二套实现。
+新 provider 只能放进 `packages/*`：那里参与 `tsc -b`，并由 loader 按包导出加载。上游 DSH 的参考副本曾放在 `src/plugins/`，未接入构建，现已删除；构建外的代码不会被编译、不会被 `cordis.yml` 加载，也会形成第二套实现。
 
 因此，本设计中的“插件”指 **Cordis 插件**，实际落点是 `@coridis/web` 包内的子插件：
 
@@ -339,4 +332,4 @@ return { query: request.query, sources }
 - 不持久化健康状态，也不做后台定时健康检查。
 - 不展示 `site_name`、`date`、`authority`、`rerank_score`。
 - 不接入 `ori_question`、`localization`。
-- 不把 provider 放进 `src/plugins/` 参考副本。
+- 不把 provider 放进 `packages/` 之外的目录。

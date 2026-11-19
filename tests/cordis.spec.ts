@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { Context, Service } from 'cordis'
 
@@ -8,7 +8,7 @@ import { Context, Service } from 'cordis'
  * 或网络。
  *
  * 运行：
- *   ./.local/node/bin/node --import tsx --test tests/cordis.spec.ts
+ *   pnpm exec vitest run tests/cordis.spec.ts
  */
 
 interface SearchSource {

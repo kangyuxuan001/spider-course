@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { mkdir, stat, writeFile } from 'node:fs/promises'
+import { createServer, type Server } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 /**
  * 网页抓取测试：输入一个 URL，抓取原始 HTML 并落盘，
@@ -12,6 +13,7 @@ import { describe, expect, it } from 'vitest'
  *   pnpm test tests/web-fetch.spec.ts
  *   WEB_TEST_URL=https://example.org pnpm test tests/web-fetch.spec.ts
  *
+ * 默认对着本地 HTTP 服务运行；设置 WEB_TEST_URL 时改为抓取该地址。
  * 落盘位置：<repo>/tmp/web-fetch/，已被 .gitignore 忽略。
  */
 
@@ -25,7 +27,6 @@ export interface HtmlLocation {
   readonly contentType: string | null
 }
 
-const DEFAULT_TEST_URL = 'https://example.com'
 const CASE_TIMEOUT_MS = 60_000
 const TMP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../tmp/web-fetch')
 
@@ -73,10 +74,30 @@ describe('web fetch', () => {
 })
 
 describe('web fetch with a target URL', () => {
-  const target = process.env.WEB_TEST_URL?.trim() || DEFAULT_TEST_URL
+  const externalTarget = process.env.WEB_TEST_URL?.trim()
+  let server: Server | undefined
+  let target = externalTarget ?? ''
+
+  beforeAll(async () => {
+    if (externalTarget) return
+    server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<p>hello</p>')
+    })
+    await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('no server address')
+    target = `http://127.0.0.1:${address.port}/`
+  })
+
+  afterAll(async () => {
+    if (!server) return
+    await new Promise<void>((resolve, reject) =>
+      server!.close((error) => (error ? reject(error) : resolve())),
+    )
+  })
 
   it(
-    `抓取 ${target} 并返回 HTML 文件位置`,
+    '抓取目标 URL 并返回 HTML 文件位置',
     async () => {
       const result = await fetchHtmlLocation(target)
 
