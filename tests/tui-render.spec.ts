@@ -47,20 +47,20 @@ test('renders notices with the warning glyph', () => {
   assert.deepEqual(renderNotice('已中断', layout), ['! 已中断'])
 })
 
-test('frames transcript and input panels at the terminal width', () => {
+test('frames transcript and input panels with a one-column safety margin', () => {
   const panel: Layout = { columns: 20, theme: createTheme(false) }
   const top = renderPanelTop('输出', panel)
-  assert.equal(visibleWidth(top), 20)
+  assert.equal(visibleWidth(top), 19)
   assert.ok(top.startsWith('┌─ 输出 '))
   assert.ok(top.endsWith('┐'))
 
   const input = renderPanelTop('输入', panel, '(o_o)')
-  assert.equal(visibleWidth(input), 20)
+  assert.equal(visibleWidth(input), 19)
   assert.ok(input.includes('(o_o) 输入'))
 
-  assert.equal(visibleWidth(renderPanelBottom(panel)), 20)
+  assert.equal(visibleWidth(renderPanelBottom(panel)), 19)
   const line = renderPanelLine('› hello', panel)
-  assert.equal(visibleWidth(line), 20)
+  assert.equal(visibleWidth(line), 19)
   assert.ok(line.startsWith('│ › hello '))
   assert.ok(line.endsWith(' │'))
 })

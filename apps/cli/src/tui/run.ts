@@ -257,7 +257,7 @@ class Tui {
   private layout(inner = false): Layout {
     const columns = stdout.columns
     const width = columns && columns > 0 ? columns : 80
-    return { columns: inner ? Math.max(1, width - 4) : width, theme: this.theme }
+    return { columns: inner ? Math.max(1, width - 5) : width, theme: this.theme }
   }
 
   private write(text: string): void {
@@ -432,14 +432,19 @@ class Tui {
     }, 33)
   }
 
-  // shortcut: 每次重绘整个 live 块，超出屏幕的流式输出会闪烁或覆盖可见历史，升级为增量行更新。
+  // shortcut: 只预览最后几行并整块重绘；完整回答在结束时一次性写入，避免超屏后无法清除旧快照。
+  private liveLimit(): number {
+    const rows = stdout.rows && stdout.rows > 0 ? stdout.rows : 24
+    return Math.max(3, Math.min(6, rows - 10))
+  }
+
   private flushLive(): void {
     if (this.closed) return
     this.liveText += this.pendingLive
     this.pendingLive = ''
     this.clearLiveArea()
     if (this.liveText) {
-      const lines = renderAssistant(this.liveText, this.layout(true))
+      const lines = renderAssistant(this.liveText, this.layout(true)).slice(-this.liveLimit())
       this.writeTranscript(lines)
       this.liveRows = lines.length
     }
@@ -450,7 +455,7 @@ class Tui {
     if (this.closed) return
     this.clearLiveArea()
     if (this.liveText) {
-      const lines = renderAssistant(this.liveText, this.layout(true))
+      const lines = renderAssistant(this.liveText, this.layout(true)).slice(-this.liveLimit())
       this.writeTranscript(lines)
       this.liveRows = lines.length
     }

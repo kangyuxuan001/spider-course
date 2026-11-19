@@ -29,25 +29,26 @@ function messageText(message: SessionMessage): string {
 }
 
 export function renderHeader(model: string, cwd: string, layout: Layout): string {
+  const width = Math.max(1, layout.columns - 1)
   const lead = `dsh 0.0.0 · ${sanitize(model)} · `
-  const room = layout.columns - visibleWidth(lead)
+  const room = width - visibleWidth(lead)
   const dir = room > 1 ? truncateLeft(sanitize(cwd), room) : ''
-  return truncate(`${lead}${dir}`, layout.columns)
+  return truncate(`${lead}${dir}`, width)
 }
 
 export function renderPanelTop(title: string, layout: Layout, face?: string): string {
-  const label = truncate(` ${face ? `${face} ` : ''}${title} `, Math.max(0, layout.columns - 3))
-  const fill = Math.max(0, layout.columns - 3 - visibleWidth(label))
+  const label = truncate(` ${face ? `${face} ` : ''}${title} `, Math.max(0, layout.columns - 4))
+  const fill = Math.max(0, layout.columns - 4 - visibleWidth(label))
   const paint = face ? layout.theme.accent : layout.theme.dim
   return `${layout.theme.dim('┌─')}${paint(label)}${layout.theme.dim(`${'─'.repeat(fill)}┐`)}`
 }
 
 export function renderPanelBottom(layout: Layout): string {
-  return layout.theme.dim(`└${'─'.repeat(Math.max(0, layout.columns - 2))}┘`)
+  return layout.theme.dim(`└${'─'.repeat(Math.max(0, layout.columns - 3))}┘`)
 }
 
 export function renderPanelLine(text: string, layout: Layout): string {
-  const inner = Math.max(0, layout.columns - 4)
+  const inner = Math.max(0, layout.columns - 5)
   const fitted = visibleWidth(text) <= inner ? text : truncate(stripAnsi(text), inner)
   const pad = ' '.repeat(Math.max(0, inner - visibleWidth(fitted)))
   return `${layout.theme.dim('│')} ${fitted}${pad} ${layout.theme.dim('│')}`
@@ -98,12 +99,13 @@ export function renderStatus(
   danger = false,
 ): string {
   const paint = danger ? layout.theme.danger : layout.theme.accent
+  const width = Math.max(1, layout.columns - 1)
   const metaWidth = meta ? visibleWidth(meta) : 0
-  const room = layout.columns - visibleWidth(glyph) - 1 - (meta ? metaWidth + 2 : 0)
+  const room = width - visibleWidth(glyph) - 1 - (meta ? metaWidth + 2 : 0)
   const label = truncate(sanitize(text), Math.max(0, room))
   const left = `${paint(glyph)} ${paint(label)}`
   if (!meta) return left
-  const pad = Math.max(1, layout.columns - visibleWidth(left) - metaWidth)
+  const pad = Math.max(1, width - visibleWidth(left) - metaWidth)
   return `${left}${' '.repeat(pad)}${layout.theme.dim(meta)}`
 }
 
@@ -167,7 +169,7 @@ export function renderHints(layout: Layout): string {
       : layout.columns < 100
         ? 'enter 发送 · shift-enter 换行 · esc 中断 · /help'
         : 'enter 发送 · shift-enter 换行 · esc 中断 · ctrl-c 清空/退出 · /help'
-  return layout.theme.dim(truncate(text, layout.columns))
+  return layout.theme.dim(truncate(text, Math.max(1, layout.columns - 1)))
 }
 
 export function renderEvent(event: SessionEvent, layout: Layout): string[] {
