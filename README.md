@@ -86,8 +86,8 @@
 要求 Node.js >= 24.9.0、pnpm 11.28.5。克隆后执行：
 
 ```sh
-git clone https://github.com/<your-name>/coridis.git
-cd coridis
+git clone https://github.com/kangyuxuan001/spider-course.git
+cd spider-course
 corepack enable                     # 按 packageManager 启用 pnpm；失败时用 npm i -g pnpm@11.28.5
 pnpm bootstrap                      # pnpm install && pnpm build
 cp .env.example .env                # 填入自己的 DEEPSEEK_API_KEY

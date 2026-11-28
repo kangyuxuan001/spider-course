@@ -9,11 +9,11 @@
 
 本实验在 Coridis——一个基于 Cordis 插件框架的最小 agent harness——上完成了三项工作：
 
-1. 构建 `web_search` 工具，接入 DeepSeek Search API，并以搜狗、DuckDuckGo 作为免费回退；
+1. 构建 `web_search` 工具，接入 DeepSeek / Tavily Search API，并以搜狗、DuckDuckGo 作为免费回退；
 2. 阅读 DeepSeek Harness（DSH）的 `agent-preset` / `agent-preset-registry` 源码，在自己的项目中实现声明式 preset 插件管理；
 3. 构建命令行 TUI，并实际完成一次由 `web_search` 工具驱动的对话回复。
 
-最终项目包含 5 个包，12 个测试文件、57 个测试用例全部通过，`tsc -b` 与 `oxlint` 通过。
+最终项目包含 5 个包，16 个测试文件、92 个测试用例全部通过，`tsc -b` 与 `oxlint` 通过。
 
 ## 1. 实验目的与环境
 
@@ -45,7 +45,7 @@
 模型 → web_search(query, limit?)
      → ctx.web.search()
      → 按 searchProviders 顺序尝试
-     → deepseek → sogou → duckduckgo
+     → deepseek → tavily → sogou → duckduckgo
 ```
 
 DeepSeek provider 实现位于 `packages/web/src/search-deepseek.ts`，使用原始 Search JSON API：
@@ -72,6 +72,7 @@ provider 链在 `packages/web/src/index.ts` 中显式配置，注册顺序就是
 ```yaml
 searchProviders:
   - deepseek
+  - tavily
   - sogou
   - duckduckgo
 deepseek:
@@ -156,7 +157,7 @@ presets:
         config:
           search: true
           fetch: true
-          searchProviders: [deepseek, sogou, duckduckgo]
+          searchProviders: [deepseek, tavily, sogou, duckduckgo]
 ```
 
 挂载时，每个 preset 使用独立的 Cordis realm：
@@ -275,7 +276,7 @@ script -qec "./dsh" /tmp/dsh-tui.log
 | 检查 | 结果 |
 |---|---|
 | `pnpm build`（`tsc -b`） | 通过 |
-| `pnpm test`（Vitest） | 12 个文件、57 个用例全部通过 |
+| `pnpm test`（Vitest） | 16 个文件、92 个用例全部通过 |
 | `pnpm lint`（oxlint） | 通过 |
 
 测试覆盖：
@@ -326,5 +327,5 @@ packages/core/src/agent.ts            Agent 绑定 preset
 packages/core/src/agent-loop.ts       loop 使用 agent.tools / agent.systemPrompt
 presets.yml                           声明式 preset 定义
 apps/cli/src/tui/                     TUI
-tests/                                57 个测试用例
+tests/                                92 个测试用例
 ```
