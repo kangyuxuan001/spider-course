@@ -13,6 +13,8 @@ import type { ToolSchema } from '@coridis/llm'
 
 export interface AssembleContext {
   readonly signal?: AbortSignal
+  /** 发起本次装配的 Agent；preset 工具用它做准入判断。 */
+  readonly agent?: unknown
   /** 本 step 准入的工具名；缺省表示请求全部已注册工具。 */
   readonly toolNames?: readonly string[]
 }

@@ -19,6 +19,9 @@
     },
     {
       "path": "../../packages/web"
+    },
+    {
+      "path": "../../packages/preset"
     }
   ]
 }

@@ -16,20 +16,20 @@
 
 ## 组合
 
-没有 profile，也没有 bundle patch。默认组合就是仓库根的普通 Cordis 配置：
+没有 profile，也没有 bundle patch。根组合是仓库根的普通 Cordis 配置：
 
 ```yaml
 - name: '@coridis/core'
   config: { personaPrefix: '...', maxStepsPerTurn: 32 }
 - name: '@coridis/llm'
   config: { provider: deepseek, model: deepseek-chat }
-- name: '@coridis/fs'
-  config: { root: !!js process.cwd(), read: true }
-- name: '@coridis/web'
-  config: { search: true, fetch: true }
+- name: '@coridis/preset'
+  config: { path: presets.yml }
 ```
 
-`apps/cli` 把它交给 `@cordisjs/plugin-loader`。每一行直接对应一个包的 group plugin；`--config` 指向另一份文件即可换组合。
+`apps/cli` 把它交给 `@cordisjs/plugin-loader`。每一行直接对应一个包的 group plugin；`--config` 指向另一份文件即可换根组合。
+
+Agent 能力由 `presets.yml` 声明。每个 preset 的 `plugins` 也是普通 Cordis 插件行；`@coridis/preset` 为它创建隔离 realm，挂载独立的 `SystemPrompt` 与 `ToolsService`，再加载子插件。Agent 创建时绑定 preset，`agent.systemPrompt` / `agent.tools` 只包含该组合；根 context 的同名服务只作为无 preset 时的回退。
 
 每个 group plugin（`src/index.ts`）只做两件事：用 `ctx.plugin()` 挂载本包内的 seam / provider / consumer，把 group 配置分发下去。
 
@@ -50,9 +50,15 @@
 | | `read.ts` | Consumer（工具） | — |
 | `@coridis/web` | `types.ts` | 词汇与 `WebError` | — |
 | | `web.ts` | Service Definition | `ctx.web` |
+| | `search-routing.ts` | 搜索 provider 的自适应排序 | — |
 | | `http-fetch.ts` | Provider | — |
+| | `fetch-deepseek.ts` | Provider | — |
+| | `search-deepseek.ts` | Provider | — |
+| | `search-tavily.ts` | Provider | — |
+| | `search-sogou.ts` | Provider | — |
 | | `search-duckduckgo.ts` | Provider | — |
 | | `tools.ts` | Consumer（工具） | — |
+| `@coridis/preset` | `index.ts` | 声明式 preset 注册表 + 隔离挂载 | `ctx.presets` |
 
 seam 的价值在于 provider 替换：把 `ctx.fs` 换成远程沙箱实现，`read` 工具和 agent loop 不需要任何改动。判断一个领域是否成 seam，看它是否同时有 Definition、Provider、Consumer；只有角色之一不构成 seam。
 
@@ -74,7 +80,7 @@ seam 的价值在于 provider 替换：把 `ctx.fs` 换成远程沙箱实现，`
 
 归域规则：
 
-- **Session 事件**是可持久化事实，追加到 `SessionEvent` 日志；模型历史只能从日志投影。
+- **Session 事件**是可持久化事实，追加到 `SessionEvent` 日志；模型历史只能从日志投影。交互式 CLI 按会话把事件追加到工作区 `.cordis/sessions/<id>.jsonl`，启动时恢复最近一次，`/resume` 可切换；core 的 store 本身仍只在内存中。
 - **Agent 事件**携带 live `Agent`，用于观察或拦截进行中的工作。
 - **能力事件**（`tools/*`、`llm/stream`）把策略挂到 seam 上，不 import loop。
 
@@ -85,7 +91,7 @@ seam 的价值在于 provider 替换：把 `ctx.fs` 换成远程沙箱实现，`
 ```text
 turn/start
   claim 用户输入
-  组装 system prompt + 本 step 准入的工具 schema
+  用 agent 绑定的 preset 组装 system prompt + 本 step 准入的工具 schema
   step/start
   调用 ctx.llm.stream()  -> llm/stream 事件
   assistant/message 落地
@@ -103,6 +109,7 @@ turn/end
 |---|---|
 | 增加模型 provider | 在 `@coridis/llm` 加一个 provider 文件，并在 group `apply()` 的分发里加一行 |
 | 增加模型可见能力 | 在 `ctx.tools` 注册工具；schema 会进入 prompt 装配 |
+| 改变 Agent 能力组合 | 改 `presets.yml` 的 preset，或新增 preset；CLI 用 `--preset` 选择 |
 | 增加文件访问或策略 | 替换 `ctx.fs` provider，或监听相关事件 |
 | 增加搜索/抓取来源 | 在 `ctx.web` 注册 search / fetch provider |
 | 拦截请求、工具或 turn | 使用对应的 `agent/*`、`tools/*`、`llm/stream` 事件 |
@@ -119,6 +126,7 @@ turn/end
 4. `@coridis/web`：`web_search`、`web_fetch`。
 5. `core/agent.ts` + `core/agent-loop.ts`：step/turn 与工具调用闭环。
 6. `apps/cli` + `cordis.yml`：组合并启动一次性任务或交互式聊天。
-7. 持久化、权限、压缩、子 agent 等，按独立包加入。
+7. `@coridis/preset` + `presets.yml`：声明式 Agent 能力组合与隔离挂载。
+8. 权限、压缩、子 agent 等，按独立包加入。
 
-第 1–6 步已实现；第 7 步未开始。
+第 1–7 步已实现；第 8 步未开始。

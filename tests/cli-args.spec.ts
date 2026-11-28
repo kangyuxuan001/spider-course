@@ -42,6 +42,18 @@ test('rejects prompt without text and unknown options', () => {
   assert.throws(() => parseArgs(['--wat']), UsageError)
   assert.throws(() => parseArgs(['--config']), UsageError)
   assert.throws(() => parseArgs(['--model']), UsageError)
+  assert.throws(() => parseArgs(['--preset']), UsageError)
+})
+
+test('parses preset selection before the prompt subcommand', () => {
+  assert.deepEqual(parseArgs(['--preset', 'minimal', 'prompt', 'hi']), {
+    mode: 'prompt',
+    prompt: 'hi',
+    configPath: 'cordis.yml',
+    preset: 'minimal',
+    dumpConfig: false,
+  })
+  assert.equal(parseArgs(['--preset=minimal']).preset, 'minimal')
 })
 
 test('dump-config works in both modes', () => {

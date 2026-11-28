@@ -8,6 +8,7 @@
 
 export type WebErrorCode =
   | 'INVALID_URL'
+  | 'INVALID_QUERY'
   | 'UNSUPPORTED_SCHEME'
   | 'HTTP_ERROR'
   | 'TIMEOUT'
@@ -17,14 +18,22 @@ export type WebErrorCode =
   | 'ABORTED'
   | 'NOT_IMPLEMENTED'
 
+export interface WebErrorOptions extends ErrorOptions {
+  /** 上游 HTTP 状态码；用于区分 400 与 429 等是否冷却。 */
+  readonly status?: number
+}
+
 export class WebError extends Error {
+  readonly status?: number
+
   constructor(
     readonly code: WebErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: WebErrorOptions,
   ) {
     super(message, options)
     this.name = 'WebError'
+    if (options?.status !== undefined) this.status = options.status
   }
 }
 

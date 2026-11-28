@@ -1,0 +1,45 @@
+# Agent 能力组合。每个 preset 的 plugins 是普通 Cordis 插件行，
+# 在独立隔离 realm 中挂载；注册表按 default 选择，CLI 可用 --preset 覆盖。
+default: standard
+
+presets:
+  - id: minimal
+    name: 最小
+    description: 只读工作区文件
+    persona: You are Coridis, a helpful software engineer assistant.
+    plugins:
+      - name: '@coridis/fs'
+        config:
+          root: .
+          read: true
+
+  - id: standard
+    name: 标准
+    description: 读文件、搜索并抓取网页
+    persona: You are Coridis, a helpful software engineer assistant.
+    plugins:
+      - name: '@coridis/fs'
+        config:
+          root: .
+          read: true
+      - name: '@coridis/web'
+        config:
+          search: true
+          fetch: true
+          searchProviders:
+            - deepseek
+            - tavily
+            - sogou
+            - duckduckgo
+          searchRouting:
+            mode: adaptive
+          fetchProviders:
+            - deepseek
+            - http
+          deepseek:
+            apiKeyEnv: DEEPSEEK_API_KEY
+            baseUrl: https://api.deepseek.com
+          tavily:
+            apiKeyEnv: TAVILY_API_KEY
+            baseUrl: https://api.tavily.com
+            searchDepth: basic

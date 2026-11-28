@@ -10,6 +10,8 @@ interface CommonOptions {
   readonly configPath: string
   /** 覆盖配置里 `@coridis/llm` 的 `model`。 */
   readonly model?: string
+  /** 选择 agent preset；缺省用 presets.yml 的 default。 */
+  readonly preset?: string
   /** 打印组合后的插件行后退出。 */
   readonly dumpConfig: boolean
 }
@@ -30,6 +32,7 @@ export type CliOptions = ChatOptions | PromptOptions
 export function parseArgs(argv: readonly string[]): CliOptions {
   let configPath = DEFAULT_CONFIG_PATH
   let model: string | undefined
+  let preset: string | undefined
   let dumpConfig = false
   let index = 0
 
@@ -48,6 +51,12 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       model = value
     } else if (arg.startsWith('--model=')) {
       model = arg.slice('--model='.length)
+    } else if (arg === '--preset') {
+      const value = argv[++index]
+      if (!value) throw new UsageError('--preset requires an id')
+      preset = value
+    } else if (arg.startsWith('--preset=')) {
+      preset = arg.slice('--preset='.length)
     } else if (arg === '--dump-config') {
       dumpConfig = true
     } else if (arg.startsWith('-')) {
@@ -59,6 +68,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
 
   const common = {
     ...(model ? { model } : {}),
+    ...(preset ? { preset } : {}),
     configPath,
     dumpConfig,
   }

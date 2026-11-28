@@ -10,16 +10,34 @@
 import { randomUUID } from 'node:crypto'
 import { Context, Service } from 'cordis'
 import type { Session } from './session.ts'
+import type { SystemPrompt } from './system-prompt.ts'
+import type { ToolsService } from './tools.ts'
 
 export type AgentId = string & { readonly __brand: 'AgentId' }
+
+/**
+ * Agent 绑定的一组能力。`@coridis/preset` 提供它；没有 preset 时回退到根
+ * context 的 systemPrompt / tools，保持 `@coridis/core` 单独可用。
+ */
+export interface AgentPresetBinding {
+  readonly preset: string
+  readonly tools: ToolsService
+  readonly systemPrompt: SystemPrompt
+}
+
+interface PresetResolver {
+  resolve(id?: string): AgentPresetBinding
+}
 
 export interface AgentOptions {
   readonly session: Session
   readonly model?: string
   readonly maxStepsPerTurn?: number
+  /** 选择 preset；缺省用注册表的默认 preset。 */
+  readonly preset?: string
 }
 
-export interface Agent {
+export interface Agent extends AgentPresetBinding {
   readonly id: AgentId
   readonly session: Session
   readonly model: string | undefined
@@ -56,11 +74,18 @@ export class AgentRegistry extends Service {
   }
 
   create(options: AgentOptions): Agent {
+    const resolver = (this.ctx as unknown as {
+      get(name: string): PresetResolver | undefined
+    }).get('presets')
+    const binding: AgentPresetBinding = resolver
+      ? resolver.resolve(options.preset)
+      : { preset: 'default', tools: this.ctx.tools, systemPrompt: this.ctx.systemPrompt }
     const agent: Agent = {
       id: randomUUID() as AgentId,
       session: options.session,
       model: options.model,
       maxStepsPerTurn: options.maxStepsPerTurn,
+      ...binding,
     }
     this.agents.set(agent.id, agent)
     this.ctx.emit('agent/created', agent)

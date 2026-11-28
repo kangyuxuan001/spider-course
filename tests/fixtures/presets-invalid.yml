@@ -1,0 +1,5 @@
+default: missing
+
+presets:
+  - id: one
+    plugins: []

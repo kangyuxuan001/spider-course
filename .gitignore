@@ -13,3 +13,6 @@ tmp/
 
 # project-local toolchain (Node + pnpm)
 .local/
+
+# local-only DSH reference copy, moved out of the repository
+/src/

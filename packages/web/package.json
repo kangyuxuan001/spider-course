@@ -1,6 +1,6 @@
 {
   "name": "@coridis/web",
-  "description": "Web seam with HTTP fetch and DuckDuckGo search providers plus web tools",
+  "description": "Web seam with DeepSeek / HTTP fetch and adaptive DeepSeek / Tavily / Sogou / DuckDuckGo search providers plus web tools",
   "version": "0.0.0",
   "private": true,
   "type": "module",

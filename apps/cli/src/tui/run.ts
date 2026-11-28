@@ -3,10 +3,11 @@
 import { homedir } from 'node:os'
 import { stdin, stdout } from 'node:process'
 import readline, { type Key } from 'node:readline'
-import type { Agent, SessionEvent, TurnResult } from '@coridis/core'
+import type { Agent, SessionEvent, SessionEventInput, TurnResult } from '@coridis/core'
 import type { StreamChunk } from '@coridis/llm'
 import type { Context } from 'cordis'
 import { sanitize, wrap } from './format.ts'
+import type { SavedSession, SessionLog } from '../session-log.ts'
 import { isNewlineSequence, kittyAction, type KeyAction } from './keys.ts'
 import {
   layoutInput,
@@ -25,6 +26,12 @@ import { colorEnabled, createTheme, type Theme } from './theme.ts'
 
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 const FACES = ['(o_o)', '(-_-)', '(^_^)', '(o.O)']
+
+function formatTime(ms: number): string {
+  const date = new Date(ms)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
 
 function displayCwd(): string {
   const home = homedir()
@@ -70,6 +77,8 @@ class Tui {
     private readonly ctx: Context,
     agent: Agent,
     private readonly model: string,
+    private readonly log: SessionLog,
+    private sessionId: string,
   ) {
     this.agent = agent
   }
@@ -101,6 +110,7 @@ class Tui {
     // shortcut: 依赖 kitty protocol 区分 Shift+Enter；不支持的终端回退到 Alt+Enter / Ctrl+J。
     this.write('\x1b[?2004h\x1b[>1u')
     this.drawHeader()
+    this.drawHistory()
     this.drawFooter()
   }
 
@@ -267,6 +277,24 @@ class Tui {
   private drawHeader(): void {
     this.write(`${renderHeader(this.model, displayCwd(), this.layout())}\n`)
     this.write(`${renderPanelTop('输出', this.layout())}\n`)
+  }
+
+  /** 回放恢复的会话事件；渲染规则与实时追加保持一致。 */
+  private drawHistory(): void {
+    const outer = this.layout()
+    const inner = this.layout(true)
+    for (const event of this.agent.session.events) {
+      if (event.type === 'turn/end') {
+        this.separator = true
+        continue
+      }
+      const lines = renderEvent(event, inner)
+      if (!lines.length) continue
+      if (this.separator && this.hasContent) lines.unshift('')
+      if (event.type === 'user/message') this.separator = false
+      for (const line of lines) this.write(`${renderPanelLine(line, outer)}\n`)
+      this.hasContent = true
+    }
   }
 
   private statusLine(): string | undefined {
@@ -560,8 +588,12 @@ class Tui {
       this.help()
       return
     }
-    if (name === '/clear') {
-      this.clearConversation()
+    if (name === '/new' || name === '/clear') {
+      this.activate(this.log.newId(), [])
+      return
+    }
+    if (name === '/resume' || name === '/sessions') {
+      this.resume(text)
       return
     }
     if (name === '/quit') {
@@ -575,28 +607,66 @@ class Tui {
     const layout = this.layout(true)
     const lines = [
       '可用命令：',
-      '  /help   显示帮助',
-      '  /clear  新建会话',
-      '  /quit   退出',
+      '  /help    显示帮助',
+      '  /new     新建会话',
+      '  /resume  列出并切换会话（/resume <编号>）',
+      '  /clear   新建会话（同 /new）',
+      '  /quit    退出',
       '快捷键：enter 发送 · shift-enter 换行 · esc 中断 · ctrl-c 清空/退出 · ctrl-d 退出',
     ].flatMap((line) => wrap(line, layout.columns))
     this.appendLines(lines)
   }
 
-  private clearConversation(): void {
+  /** 绑定到指定会话：先落盘会话 id，再建 agent，最后整屏回放历史。 */
+  private activate(id: string, events: readonly SessionEventInput[]): void {
     const old = this.agent
     this.ctx.agents.dispose(old.id)
-    const session = this.ctx.sessions.create()
+    const session = this.ctx.sessions.create(events.length ? { seed: events } : {})
+    this.log.track(session, id)
     this.agent = this.ctx.agents.create({
       session,
       ...(old.model ? { model: old.model } : {}),
       ...(old.maxStepsPerTurn === undefined ? {} : { maxStepsPerTurn: old.maxStepsPerTurn }),
+      ...(old.preset ? { preset: old.preset } : {}),
     })
-    this.hasContent = false
-    this.separator = false
+    this.sessionId = id
     this.error = undefined
     this.resetLive()
     this.clearScreenAndRedraw()
+  }
+
+  private resume(text: string): void {
+    const sessions = this.log.list()
+    const argument = text.split(/\s+/)[1]
+    if (!argument) {
+      if (!sessions.length) {
+        this.appendNotice('还没有已保存的会话')
+        return
+      }
+      const layout = this.layout(true)
+      const lines = ['可恢复的会话：']
+      for (const [index, item] of sessions.entries()) {
+        const mark = item.id === this.sessionId ? '*' : ' '
+        lines.push(
+          `${mark} ${index + 1}. ${formatTime(item.updatedAt)}  ${item.title}  (${item.messages} 条)`,
+        )
+      }
+      lines.push('/resume <编号> 切换 · /new 新建')
+      this.appendLines(lines.flatMap((line) => wrap(line, layout.columns)))
+      return
+    }
+    const index = Number(argument)
+    const target: SavedSession | undefined = Number.isInteger(index) ? sessions[index - 1] : undefined
+    if (!target) {
+      this.appendNotice(`无效的会话编号 ${argument}`)
+      return
+    }
+    if (target.id === this.sessionId) {
+      this.appendNotice('已经是当前会话')
+      return
+    }
+    this.activate(target.id, this.log.load(target.id))
+    this.appendNotice(`已切换：${target.title}`)
   }
 
   private clearScreenAndRedraw(): void {
@@ -604,7 +674,10 @@ class Tui {
     this.footerAbove = 0
     this.footerRows = 0
     this.liveRows = 0
+    this.hasContent = false
+    this.separator = false
     this.drawHeader()
+    this.drawHistory()
     this.redrawLiveAndFooter()
   }
 
@@ -668,6 +741,12 @@ class Tui {
   }
 }
 
-export async function runTui(ctx: Context, agent: Agent, model: string): Promise<void> {
-  await new Tui(ctx, agent, model).run()
+export async function runTui(
+  ctx: Context,
+  agent: Agent,
+  model: string,
+  log: SessionLog,
+  sessionId: string,
+): Promise<void> {
+  await new Tui(ctx, agent, model, log, sessionId).run()
 }

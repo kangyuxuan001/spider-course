@@ -104,7 +104,7 @@ export class AgentLoop extends Service {
         const stepId = randomUUID()
         append({ type: 'step/start', stepId })
 
-        const assembly = await this.ctx.systemPrompt.assemble({ signal })
+        const assembly = await agent.systemPrompt.assemble({ signal, agent })
         const messages = this.ctx.sessions.deriveMessages(session)
         const calls = new Map<number, PendingToolCall>()
         let assistantText = ''
@@ -161,7 +161,7 @@ export class AgentLoop extends Service {
             } catch {
               throw new Error(`invalid JSON arguments for tool '${call.name}'`)
             }
-            result = await this.ctx.tools.execute(call.name, args, {
+            result = await agent.tools.execute(call.name, args, {
               signal,
               callId: call.callId,
               agent,

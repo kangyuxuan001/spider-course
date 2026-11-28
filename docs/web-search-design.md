@@ -1,6 +1,7 @@
 # Web Search Provider 设计（讨论稿）
 
-> 状态：讨论稿 v0.2。目标是将 DeepSeek Search API 接入现有 `web_search`，同时保持后续多种结构化搜索 API 可插拔。
+> 状态：已实现（2026-11-19）。DeepSeek Search provider、显式 provider 链与 60 秒冷却已落地。
+> 后续（2026-11-26）：DeepSeek Fetch 按同样结构接入为 `fetch-deepseek.ts`，与 HTTP 抓取组成显式 `fetchProviders` 链。
 >
 > 已确认：不设隐式默认 provider；使用显式 provider 链，当前 provider 不可用时自动切换到下一个。
 >
@@ -10,7 +11,7 @@
 
 - **不新建包，也不新增工具名。** 在 `@coridis/web` 内增加一个 Cordis provider：`search-deepseek.ts`，注册到现有 `ctx.web`；`web_search` 工具和 agent loop 不改。
 - **没有默认搜索源。** 由 `searchProviders` 显式列出启用哪些 provider 以及尝试顺序；未列出的 provider 不注册。
-- **默认组合不启用 DeepSeek。** 默认链只保留现有搜狗、DuckDuckGo；把 `deepseek` 加入链后才使用。
+- **默认组合启用 DeepSeek，但链仍显式配置。** 缺 key 时 `deepseek` 自动跳过，回退到搜狗、DuckDuckGo；把链改成 `[sogou, duckduckgo]` 就完全不用 DeepSeek。
 - **不可用就切换。** 缺 key、超时、限流、认证失败、服务端错误等情况下，运行时记录 provider 健康状态并切换到链中的下一个；冷却期结束后再探测原 provider。
 - **空结果不算不可用。** 搜索成功但没有结果，是正常结果，不应因此切到另一个 provider。
 - **正文仍交给 `web_fetch`。** 本轮的 Search 请求固定 `need_content: false`，只使用 DeepSeek 的 `summary` / `snippet`，避免一次搜索把大量正文塞进上下文。
@@ -20,7 +21,7 @@
 
 ## 2. “plugins” 放在哪里
 
-新 provider 只能放进 `packages/*`：那里参与 `tsc -b`，并由 loader 按包导出加载。上游 DSH 的参考副本曾放在 `src/plugins/`，未接入构建，现已删除；构建外的代码不会被编译、不会被 `cordis.yml` 加载，也会形成第二套实现。
+新 provider 只能放进 `packages/*`：那里参与 `tsc -b`，并由 loader 按包导出加载。上游 DSH 源码只作本地阅读参考，不进入本仓库；否则会形成第二套实现，且不会被编译、不会被 `cordis.yml` 加载。
 
 因此，本设计中的“插件”指 **Cordis 插件**，实际落点是 `@coridis/web` 包内的子插件：
 
@@ -150,21 +151,7 @@ if (config.search) {
 
 ### 4.2 配置
 
-默认组合保持免费搜索，不启用 DeepSeek：
-
-```yaml
-- name: '@coridis/web'
-  config:
-    search: true
-    fetch: true
-    searchProviders:
-      - sogou
-      - duckduckgo
-    maxResults: 5
-    timeoutMs: 20000
-```
-
-显式启用 DeepSeek 时，把它加入链并给出 provider 配置：
+默认组合启用 DeepSeek，缺 key 时自动回退到免费抓取：
 
 ```yaml
 - name: '@coridis/web'
@@ -300,6 +287,8 @@ return { query: request.query, sources }
 
 ## 8. 后续多种搜索 API 的接入方式
 
+> Tavily 接入与按质量动态调整 provider 优先级的方案见 [web-search-routing.md](web-search-routing.md)。
+
 新增一个结构化搜索 API 时，只需要：
 
 1. 新增 `search-<id>.ts`，实现 `WebSearchProvider`；
@@ -311,6 +300,8 @@ return { query: request.query, sources }
 
 ## 9. 需要确认的选择
 
+> 实现采用：冷却 60 秒、首次失败即切换；失败分类见 4.5；`summary` 优先；本轮不接 DeepSeek Fetch。
+
 1. **冷却 60 秒、首次失败即切换，是否合适？**  
    这能让“不能用”的 provider 立刻让位，又能在 60 秒后自动探测恢复。若希望更保守，可改为连续失败 2 次才冷却，或延长到 5 分钟。
 
@@ -321,7 +312,7 @@ return { query: request.query, sources }
    建议 `summary` 优先，信息量更适合模型；若更在意工具输出紧凑，则只用 `snippet`，让模型需要时再 `web_fetch`。
 
 4. **是否同时接入 DeepSeek Fetch？**  
-   同一个 API 还有 `/v1/tools/fetch`，返回 Markdown。建议本轮不做：现有 `web_fetch` 已可用，先验证 Search；Fetch 作为下一个独立 provider 接入。
+   同一个 API 还有 `/v1/tools/fetch`，返回 Markdown。原计划本轮不做；现已作为独立 provider 接入（`fetch-deepseek.ts` + `fetchProviders` 链），HTTP 抓取保留为回退。
 
 ## 10. 本轮不做
 

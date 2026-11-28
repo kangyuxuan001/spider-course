@@ -9,6 +9,7 @@ import type { EntryInput } from './config.ts'
 import { UsageError, type CliOptions } from './args.ts'
 import { loadEntries } from './config.ts'
 import { runPrompt } from './prompt.ts'
+import { SessionLog } from './session-log.ts'
 import { runTui } from './tui/run.ts'
 
 function modelLabel(entries: readonly EntryInput[], override?: string): string {
@@ -36,13 +37,20 @@ export async function boot(options: CliOptions): Promise<void> {
   for (const entry of entries) await ctx.loader.create(entry)
   await ctx.loader.await()
 
-  const session = ctx.sessions.create()
-  const agent = ctx.agents.create({ session })
+  const preset = options.preset ? { preset: options.preset } : {}
 
   if (options.mode === 'prompt') {
+    const agent = ctx.agents.create({ session: ctx.sessions.create(), ...preset })
     await runPrompt(ctx, agent, options.prompt)
     return
   }
 
-  await runTui(ctx, agent, modelLabel(entries, options.model))
+  // 交互模式恢复最近一次会话；`/new` 与 `/resume` 在 TUI 中切换。
+  const log = new SessionLog(ctx)
+  const latest = log.latest()
+  const sessionId = latest?.id ?? log.newId()
+  const session = ctx.sessions.create(latest ? { seed: log.load(latest.id) } : {})
+  log.track(session, sessionId)
+  const agent = ctx.agents.create({ session, ...preset })
+  await runTui(ctx, agent, modelLabel(entries, options.model), log, sessionId)
 }

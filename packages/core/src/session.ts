@@ -134,7 +134,7 @@ declare module 'cordis' {
 
 export interface CreateSessionOptions {
   /** 预置事件，用于 fork 或恢复；seq 会在写入时重新编号。 */
-  readonly seed?: readonly SessionEvent[]
+  readonly seed?: readonly SessionEventInput[]
 }
 
 class SessionImpl implements Session {
@@ -160,10 +160,7 @@ export class SessionStore extends Service {
   create(options: CreateSessionOptions = {}): Session {
     const session = new SessionImpl(randomUUID() as SessionId, this)
     this.sessions.set(session.id, session)
-    for (const event of options.seed ?? []) {
-      const { seq: _seq, at: _at, ...input } = event
-      this.append(session, input)
-    }
+    for (const event of options.seed ?? []) this.append(session, event)
     this.ctx.emit('session/created', session)
     return session
   }

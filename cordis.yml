@@ -15,12 +15,7 @@
     apiKeyEnv: DEEPSEEK_API_KEY
     model: deepseek-chat
 
-- name: '@coridis/fs'
+# Agent 能力由 preset 声明；换 preset 不需要改本文件。
+- name: '@coridis/preset'
   config:
-    root: !!js process.cwd()
-    read: true
-
-- name: '@coridis/web'
-  config:
-    search: true
-    fetch: true
+    path: presets.yml

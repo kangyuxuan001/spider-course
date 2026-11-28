@@ -41,6 +41,9 @@ importers:
       '@coridis/llm':
         specifier: workspace:*
         version: link:../../packages/llm
+      '@coridis/preset':
+        specifier: workspace:*
+        version: link:../../packages/preset
       '@coridis/web':
         specifier: workspace:*
         version: link:../../packages/web
@@ -90,6 +93,25 @@ importers:
         specifier: ^3.18.0
         version: 3.18.0
     devDependencies:
+      cordis:
+        specifier: ^4.0.0-rc.12
+        version: 4.0.0-rc.12(@cordisjs/plugin-loader@1.0.0-rc.9)
+
+  packages/preset:
+    dependencies:
+      '@cordisjs/plugin-loader':
+        specifier: ^1.0.0-rc.9
+        version: 1.0.0-rc.9(cordis@4.0.0-rc.12)
+      schemastery:
+        specifier: ^3.18.0
+        version: 3.18.0
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+    devDependencies:
+      '@coridis/core':
+        specifier: workspace:*
+        version: link:../core
       cordis:
         specifier: ^4.0.0-rc.12
         version: 4.0.0-rc.12(@cordisjs/plugin-loader@1.0.0-rc.9)

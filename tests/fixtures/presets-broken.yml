@@ -1,0 +1,12 @@
+default: good
+
+presets:
+  - id: good
+    plugins:
+      - name: '@coridis/fs'
+        config:
+          root: .
+          read: true
+  - id: broken
+    plugins:
+      - name: '@coridis/does-not-exist'

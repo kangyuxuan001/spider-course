@@ -27,6 +27,7 @@
     "@coridis/core": "workspace:*",
     "@coridis/fs": "workspace:*",
     "@coridis/llm": "workspace:*",
+    "@coridis/preset": "workspace:*",
     "@coridis/web": "workspace:*",
     "cordis": "^4.0.0-rc.12",
     "yaml": "^2.9.1"

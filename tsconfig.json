@@ -5,6 +5,7 @@
     { "path": "./packages/core" },
     { "path": "./packages/fs" },
     { "path": "./packages/web" },
+    { "path": "./packages/preset" },
     { "path": "./apps/cli" }
   ]
 }
