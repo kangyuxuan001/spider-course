@@ -3,6 +3,8 @@
 > 状态：已实现（2026-11-19）。DeepSeek Search provider、显式 provider 链与 60 秒冷却已落地。
 > 后续（2026-11-26）：DeepSeek Fetch 按同样结构接入为 `fetch-deepseek.ts`，与 HTTP 抓取组成显式 `fetchProviders` 链。
 >
+> 后续（2026-12-03）：`date` 进入工具结果，系统提示注入当前日期，避免模型用旧知识覆盖实时结果。
+>
 > 已确认：不设隐式默认 provider；使用显式 provider 链，当前 provider 不可用时自动切换到下一个。
 >
 > 参考：[DeepSeek 网页搜索与抓取](https://api-docs.deepseek.com/zh-cn/guides/search)、[architecture.md](architecture.md)、[`@coridis/web`](../packages/web/README.md)。
@@ -21,7 +23,7 @@
 
 ## 2. “plugins” 放在哪里
 
-新 provider 只能放进 `packages/*`：那里参与 `tsc -b`，并由 loader 按包导出加载。上游 DSH 源码只作本地阅读参考，不进入本仓库；否则会形成第二套实现，且不会被编译、不会被 `cordis.yml` 加载。
+新 provider 只能放进 `packages/*`：那里参与 `tsc -b`，并由 loader 按包导出加载。上游 DSH 源码只作本地阅读参考，不进入本仓库；否则会形成第二套实现，且不会被编译、不会被 `agent.cordis.yml` 加载。
 
 因此，本设计中的“插件”指 **Cordis 插件**，实际落点是 `@coridis/web` 包内的子插件：
 
@@ -44,7 +46,7 @@ packages/web/src/
 tests/web-search-deepseek.spec.ts   # 新增：本地 HTTP mock，不调用真实 API
 packages/web/README.md              # 更新 provider 表、显式链、冷却与计费说明
 docs/architecture.md                # provider 表增加 search-deepseek.ts
-cordis.yml                          # 增加 searchProviders 链与 deepseek 配置
+agent.cordis.yml                    # 增加 searchProviders 链与 deepseek 配置
 ```
 
 这是架构里已经定义好的扩展方式：**增加搜索来源 = 在 `ctx.web` 注册 search provider**，不需要动 agent、会话或工具 schema。
@@ -89,7 +91,8 @@ cordis.yml                          # 增加 searchProviders 链与 deepseek 配
 | `snippet` | 100–200 字符，适合展示 |
 | `summary` | 600–800 字符，适合给模型阅读 |
 | `content` | `need_content=false` 时为空，不使用 |
-| `site_name` / `date` / `authority` / `rerank_score` | 本轮不进入工具结果；后续证据链需要时再加可选字段 |
+| `date` | 映射为 `WebSearchSource.date`，供模型判断时效 |
+| `site_name` / `authority` / `rerank_score` | 不进入工具结果；后续证据链需要时再加可选字段 |
 
 错误：400 参数、401 key、402 余额、403 安全策略、404 无内容（Fetch）、408 超时、413 过大、429 限速、5xx 服务端。Search 无匹配结果返回 HTTP 200 + 空数组，这是正常结果，不是解析失败。
 
@@ -249,7 +252,7 @@ return { query: request.query, sources }
 不需要改 `web_search` 的 schema 或调用方式：
 
 - 参数仍是 `query`、`limit`。
-- 输出仍是标题、URL、摘要，并附带不可信内容提示。
+- 输出仍是标题、URL、摘要，并附带不可信内容提示；provider 拿得到发布日期时额外输出 `Date:`。
 - DeepSeek provider 的 `summary` 会通过现有 `snippet` 字段自然进入模型上下文。
 - `web_fetch` 继续作为读取全文的入口。
 
@@ -279,7 +282,7 @@ return { query: request.query, sources }
 | `packages/web/src/web.ts` | 增加冷却状态与不可用切换 |
 | `packages/web/src/types.ts` | `WebError` 增加可选 `status` |
 | `packages/web/src/tools.ts` | 本轮不变 |
-| `cordis.yml` | 增加 `searchProviders` 链（默认不含 `deepseek`） |
+| `agent.cordis.yml` | 增加 `searchProviders` 链（默认不含 `deepseek`） |
 | `tests/web-search-deepseek.spec.ts` | 新增 |
 | `packages/web/README.md` | 更新角色表、配置、链顺序、冷却与计费说明 |
 | `docs/architecture.md` | provider 表增加一行 |

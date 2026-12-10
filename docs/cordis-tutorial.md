@@ -219,7 +219,7 @@ export function apply(ctx: Context, config: Config) {
 }
 ```
 
-group plugin 只做组合；子插件仍然只通过 `ctx` key 取能力，不 import 彼此的实现。在 `cordis.yml` 中增加一行就启用，删除一行就移除：
+group plugin 只做组合；子插件仍然只通过 `ctx` key 取能力，不 import 彼此的实现。在 `agent.cordis.yml` 中增加一行就启用，删除一行就移除：
 
 ```yaml
 - name: '@coridis/core'

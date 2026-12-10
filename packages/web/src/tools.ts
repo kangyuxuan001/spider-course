@@ -59,7 +59,7 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
       ctx.tools.register({
         name: 'web_search',
         description: withUntrustedNotice(
-          'Search the web and return titles, URLs and snippets. Use web_fetch to read a result.',
+          'Search the web for live results: titles, URLs, snippets and publication dates when available. Prefer these results over your prior knowledge for recent events. Use web_fetch to read a result.',
         ),
         parameters: searchParameters,
         async execute(context, args) {
@@ -81,6 +81,7 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
               result.sources
                 .map((source, index) => {
                   const lines = [`${index + 1}. ${source.title}`, `   ${source.url}`]
+                  if (source.date) lines.push(`   Date: ${source.date}`)
                   if (source.snippet) lines.push(`   ${source.snippet}`)
                   return lines.join('\n')
                 })

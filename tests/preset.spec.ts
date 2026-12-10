@@ -1,9 +1,10 @@
 import { Context } from 'cordis'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import * as core from '../packages/core/src/index.ts'
 import * as preset from '../packages/preset/src/index.ts'
 
-async function createContext(path = 'presets.yml'): Promise<Context> {
+async function createContext(path = 'agent.cordis.yml'): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(core, { personaPrefix: 'test persona', maxStepsPerTurn: 8 })
   await ctx.plugin(preset, { path })
@@ -33,6 +34,17 @@ describe('@coridis/preset', () => {
     ])
     expect(ctx.tools.schemas()).toEqual([])
     expect(minimal.systemPrompt).not.toBe(standard.systemPrompt)
+    expect(minimal.agentName).toBe('小吴')
+    expect(standard.agentName).toBe('小吴')
+  })
+
+  it('resolves relative plugin names against the preset file', async () => {
+    const ctx = new Context()
+    ctx.baseUrl = pathToFileURL(`${process.cwd()}/`).href
+    await ctx.plugin(core, { personaPrefix: 'test persona', maxStepsPerTurn: 8 })
+    await ctx.plugin(preset, { path: 'tests/fixtures/presets-relative.yml' })
+    expect(ctx.presets.list()).toEqual([{ id: 'relative' }])
+    expect(ctx.presets.resolve('relative').tools.schemas()).toEqual([])
   })
 
   it('binds an agent to the selected preset', async () => {
@@ -46,7 +58,11 @@ describe('@coridis/preset', () => {
     expect(minimalAgent.preset).toBe('minimal')
     expect((await minimalAgent.systemPrompt.assemble({ agent: minimalAgent })).tools).toHaveLength(1)
     expect(standardAgent.preset).toBe('standard')
+    expect(standardAgent.agentName).toBe('小吴')
     expect((await standardAgent.systemPrompt.assemble({ agent: standardAgent })).tools.length).toBe(3)
+    expect((await standardAgent.systemPrompt.assemble({ agent: standardAgent })).text).toContain(
+      'You are 小吴',
+    )
   })
 
   it('rejects unknown presets', async () => {

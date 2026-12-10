@@ -58,7 +58,7 @@ Web 能力：`ctx.web` seam、DeepSeek Fetch / HTTP 抓取、DeepSeek Search / T
 - 自适应只看已配置、可用且未冷却的 provider；每 5 次搜索做一次探索轮转。状态仅在进程内，重启回到初始顺序。详见 [docs/web-search-routing.md](../../docs/web-search-routing.md)。
 - `deepseek` / `tavily` 缺 key 时 `available()` 返回 false，跳过且不冷却，自动落到下一个 provider。
 - 搜索/抓取失败后换下一个 provider；超时、网络错误、解析错误与 401/402/403/408/429/5xx 会让该 provider 冷却 60 秒，400/404/413/422 不冷却。抓取的 403 是目标站点策略，也不冷却。`ABORTED` 立即终止整条链。空结果是正常成功，但会降低该 provider 的搜索质量分。
-- DeepSeek 搜索结果优先返回 `summary`，没有时回退 `snippet`；Tavily 使用 `content` 作为 `snippet`（上限 2,000 字符）。正文仍交给 `web_fetch`。
+- DeepSeek 搜索结果优先返回 `summary`，没有时回退 `snippet`；Tavily 使用 `content` 作为 `snippet`（上限 2,000 字符）。两者的发布日期分别取 `date` / `published_date`，随结果展示给模型。正文仍交给 `web_fetch`。
 - DeepSeek Fetch 直接返回 Markdown 正文；`maxBytes` 在本地按 UTF-8 边界截断并标记 `truncated`。URL 必须是不含用户名/密码的 http(s) 地址，最长 8192 字符。
 - DeepSeek Search 按成功请求计费，失败、无结果和超时不计费；key 与 `@coridis/llm` 共用 `DEEPSEEK_API_KEY`。
 - Tavily 按 credit 计费：`basic` / `fast` / `ultra-fast` 1 credit，`advanced` 2；免费账号 1,000 credits/月。`ultra-fast` 不发送 `chunks_per_source`。

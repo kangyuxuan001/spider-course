@@ -317,7 +317,7 @@ searchRouting:
 | `packages/web/src/types.ts` | 不改；`WebSearchResult` 对模型保持原样 |
 | `packages/web/src/tools.ts` | 不改 |
 | `packages/web/src/http-fetch.ts` | 不改 |
-| `presets.yml` | `searchProviders` 加入 `tavily`，并增加 `tavily` 配置块 |
+| `agent.cordis.yml` | `searchProviders` 加入 `tavily`，并增加 `tavily` 配置块 |
 | `.env.example` | 增加 `TAVILY_API_KEY=` 空占位 |
 | `tests/web-search-tavily.spec.ts` | 新增 provider 测试 |
 | `tests/web-search-routing.spec.ts` | 新增路由测试（假时钟、假 provider） |

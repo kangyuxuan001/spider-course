@@ -5,7 +5,8 @@ import { parseArgs, UsageError } from '../apps/cli/src/args.ts'
 test('bare invocation starts chat mode', () => {
   assert.deepEqual(parseArgs([]), {
     mode: 'chat',
-    configPath: 'cordis.yml',
+    configPath: 'agent.cordis.yml',
+    images: [],
     dumpConfig: false,
   })
 })
@@ -16,6 +17,7 @@ test('parses options before the prompt subcommand', () => {
     prompt: '你好',
     configPath: 'a.yml',
     model: 'deepseek-reasoner',
+    images: [],
     dumpConfig: false,
   })
 })
@@ -24,7 +26,8 @@ test('joins the task text and stops parsing options after prompt', () => {
   assert.deepEqual(parseArgs(['prompt', '解释', '--model', 'x']), {
     mode: 'prompt',
     prompt: '解释 --model x',
-    configPath: 'cordis.yml',
+    configPath: 'agent.cordis.yml',
+    images: [],
     dumpConfig: false,
   })
 })
@@ -49,11 +52,20 @@ test('parses preset selection before the prompt subcommand', () => {
   assert.deepEqual(parseArgs(['--preset', 'minimal', 'prompt', 'hi']), {
     mode: 'prompt',
     prompt: 'hi',
-    configPath: 'cordis.yml',
+    configPath: 'agent.cordis.yml',
     preset: 'minimal',
+    images: [],
     dumpConfig: false,
   })
   assert.equal(parseArgs(['--preset=minimal']).preset, 'minimal')
+})
+
+test('collects --image only for the prompt subcommand', () => {
+  const parsed = parseArgs(['--image', 'a.png', '--image=b.jpg', 'prompt', '看图'])
+  assert.equal(parsed.mode, 'prompt')
+  assert.deepEqual(parsed.images, ['a.png', 'b.jpg'])
+  assert.throws(() => parseArgs(['--image', 'a.png']), /只能与 prompt/)
+  assert.throws(() => parseArgs(['--image']), UsageError)
 })
 
 test('dump-config works in both modes', () => {

@@ -23,11 +23,14 @@ export interface Config {
   personaPrefix: string
   /** 单个 turn 内允许的最大 step 数。 */
   maxStepsPerTurn: number
+  /** 每轮第一个 step 强制调用的工具名；缺省不强制。 */
+  firstStepTool?: string
 }
 
 export const Config: z<Config> = z.object({
   personaPrefix: z.string().default('You are a helpful software engineer assistant.'),
   maxStepsPerTurn: z.natural().default(32),
+  firstStepTool: z.string(),
 })
 
 export function apply(ctx: Context, config: Config): void {
@@ -35,7 +38,10 @@ export function apply(ctx: Context, config: Config): void {
   ctx.plugin(SystemPrompt, { personaPrefix: config.personaPrefix })
   ctx.plugin(ToolsService)
   ctx.plugin(AgentRegistry)
-  ctx.plugin(AgentLoop, { maxStepsPerTurn: config.maxStepsPerTurn })
+  ctx.plugin(AgentLoop, {
+    maxStepsPerTurn: config.maxStepsPerTurn,
+    ...(config.firstStepTool ? { firstStepTool: config.firstStepTool } : {}),
+  })
 }
 
 export * from './session.ts'

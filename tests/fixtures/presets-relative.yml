@@ -1,0 +1,6 @@
+default: relative
+
+presets:
+  - id: relative
+    plugins:
+      - name: './relative-plugin.mjs'

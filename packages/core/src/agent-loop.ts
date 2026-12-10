@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import type { ImagePart } from '@coridis/llm'
 import { Context, Service } from 'cordis'
 import z from 'schemastery'
 import type { Agent } from './agent.ts'
@@ -18,6 +19,8 @@ export interface RunOptions {
   readonly signal?: AbortSignal
   /** 覆盖 `Config.maxStepsPerTurn`。 */
   readonly maxSteps?: number
+  /** 附加到本轮用户消息的图片。 */
+  readonly images?: readonly ImagePart[]
 }
 
 export interface TurnResult {
@@ -30,10 +33,13 @@ export interface TurnResult {
 
 export interface AgentLoopConfig {
   readonly maxStepsPerTurn?: number
+  /** 每个 turn 的第一次模型请求强制调用的工具；该工具不可用时忽略。 */
+  readonly firstStepTool?: string
 }
 
 export const AgentLoopConfig: z<AgentLoopConfig> = z.object({
   maxStepsPerTurn: z.natural().default(32),
+  firstStepTool: z.string(),
 })
 
 declare module 'cordis' {
@@ -71,10 +77,12 @@ export class AgentLoop extends Service {
   static Config = AgentLoopConfig
 
   private readonly maxStepsPerTurn: number
+  private readonly firstStepTool: string | undefined
 
   constructor(ctx: Context, config: AgentLoopConfig = {}) {
     super(ctx, 'agentLoop')
     this.maxStepsPerTurn = config.maxStepsPerTurn ?? 32
+    this.firstStepTool = config.firstStepTool
   }
 
   /** 运行一个 turn，返回本 turn 新增的事件。 */
@@ -96,7 +104,10 @@ export class AgentLoop extends Service {
 
     append({ type: 'turn/start', turnId })
     const text = await this.ctx.waterfall('agent/prompt', prompt, agent, () => prompt)
-    append({ type: 'user/message', message: { role: 'user', content: [{ type: 'text', text }] } })
+    const content: ContentBlock[] = []
+    if (text) content.push({ type: 'text', text })
+    for (const image of options.images ?? []) content.push(image)
+    append({ type: 'user/message', message: { role: 'user', content } })
 
     try {
       while (steps < maxSteps) {
@@ -108,12 +119,17 @@ export class AgentLoop extends Service {
         const messages = this.ctx.sessions.deriveMessages(session)
         const calls = new Map<number, PendingToolCall>()
         let assistantText = ''
+        const forcedTool = steps === 1 && this.firstStepTool
+          && assembly.tools.some((tool) => tool.name === this.firstStepTool)
+          ? this.firstStepTool
+          : undefined
 
         for await (const chunk of this.ctx.llm.stream({
           ...(agent.model ? { model: agent.model } : {}),
           system: assembly.text,
           messages,
           tools: assembly.tools,
+          ...(forcedTool ? { toolChoice: { name: forcedTool } } : {}),
           signal,
         })) {
           if (chunk.type === 'text-delta') {

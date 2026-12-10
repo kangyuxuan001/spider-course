@@ -107,8 +107,16 @@ export class SystemPrompt extends Service {
     const registered = [...this.sections.values()].sort((a, b) => a.order - b.order)
     const complete = registered.find((section) => section.complete)
     const chosen = complete ? [complete] : registered
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
     const sections: PromptSection[] = [
       { name: 'persona', order: Number.NEGATIVE_INFINITY, text: this.personaPrefix },
+      {
+        name: 'current-date',
+        order: -1_000_000,
+        text: `Current date: ${today} (${zone}). Your training data may be older; when live tool results conflict with your memory, trust the tool results and their dates.`,
+      },
       ...chosen,
     ]
 

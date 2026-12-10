@@ -48,6 +48,8 @@ export interface WebSearchSource {
   readonly title: string
   readonly url: string
   readonly snippet?: string
+  /** 发布/更新时间，用于判断结果时效；provider 能拿到才填。 */
+  readonly date?: string
 }
 
 export interface WebSearchResult {

@@ -7,27 +7,30 @@
  * @module @coridis/llm
  */
 
-import { Context, Service } from 'cordis'
+import { Context, Service, type Plugin } from 'cordis'
 import z from 'schemastery'
-import type { GenerateOptions, LlmProvider, StreamChunk } from './types.ts'
+import * as anthropic from './anthropic.ts'
 import * as deepseek from './deepseek.ts'
+import type { GenerateOptions, LlmProvider, StreamChunk } from './types.ts'
 
 export const name = 'llm'
 
 export interface Config {
-  /** 目前只有 `deepseek`；新 provider 作为同包子插件接入。 */
+  /** 选中的 provider id；由同包注册表解析。 */
   provider: string
-  apiKeyEnv: string
-  baseUrl: string
-  model: string
+  /** 覆盖所选 provider 的 model；缺省用 provider 自身配置。 */
+  model?: string
+  /** 每个 provider 的配置；键是 provider id。 */
+  providers: Record<string, unknown>
 }
 
 export const Config: z<Config> = z.object({
   provider: z.string().default('deepseek'),
-  apiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
-  baseUrl: z.string().default('https://api.deepseek.com'),
-  model: z.string().default('deepseek-chat'),
+  model: z.string(),
+  providers: z.dict(z.any()).default({}),
 })
+
+const providers: Record<string, Plugin> = { deepseek, anthropic }
 
 declare module 'cordis' {
   interface Context {
@@ -86,20 +89,24 @@ export class LlmRuntime extends Service {
 export function apply(ctx: Context, config: Config): void {
   ctx.plugin(LlmRuntime)
 
-  switch (config.provider) {
-    case 'deepseek':
-      ctx.plugin(deepseek, {
-        apiKeyEnv: config.apiKeyEnv,
-        baseUrl: config.baseUrl,
-        model: config.model,
-      })
-      break
-    default:
-      throw new Error(`@coridis/llm: unknown provider '${config.provider}'`)
+  const provider = providers[config.provider]
+  if (!provider) {
+    throw new Error(
+      `@coridis/llm: unknown provider '${config.provider}' (available: ${Object.keys(providers).join(', ')})`,
+    )
   }
+
+  const settings = config.providers[config.provider]
+  ctx.plugin(provider, {
+    ...(settings && typeof settings === 'object' ? settings : {}),
+    ...(config.model ? { model: config.model } : {}),
+  })
 }
 
 export * from './types.ts'
 export { DeepSeekProvider } from './deepseek.ts'
 export type { DeepSeekConfig } from './deepseek.ts'
 export { DeepSeekConfig as DeepSeekConfigSchema } from './deepseek.ts'
+export { AnthropicProvider } from './anthropic.ts'
+export type { AnthropicConfig } from './anthropic.ts'
+export { AnthropicConfig as AnthropicConfigSchema } from './anthropic.ts'

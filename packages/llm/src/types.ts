@@ -25,9 +25,25 @@ export interface ToolSchema {
 
 export type MessageRole = 'system' | 'user' | 'assistant' | 'tool'
 
+/** 工具选择策略；`{ name }` 表示本次请求必须调用该工具。 */
+export type ToolChoice = 'auto' | 'none' | 'required' | { readonly name: string }
+
 export interface TextPart {
   readonly type: 'text'
   readonly text: string
+}
+
+export type ImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'
+
+export type ImageSource =
+  | { readonly type: 'base64'; readonly mediaType: ImageMediaType; readonly data: string }
+  | { readonly type: 'url'; readonly url: string }
+
+export interface ImagePart {
+  readonly type: 'image'
+  readonly source: ImageSource
+  /** 文件名，仅用于日志与 UI；provider 不使用。 */
+  readonly name?: string
 }
 
 export interface ToolCallPart {
@@ -44,7 +60,7 @@ export interface ToolResultPart {
   readonly isError?: boolean
 }
 
-export type ContentPart = TextPart | ToolCallPart | ToolResultPart
+export type ContentPart = TextPart | ImagePart | ToolCallPart | ToolResultPart
 
 export interface Message {
   readonly role: MessageRole
@@ -57,6 +73,8 @@ export interface GenerateOptions {
   readonly system?: string
   readonly messages: readonly Message[]
   readonly tools?: readonly ToolSchema[]
+  /** 缺省为 `auto`；由 agent loop 等策略层决定是否强制。 */
+  readonly toolChoice?: ToolChoice
   readonly maxTokens?: number
   readonly temperature?: number
   readonly signal?: AbortSignal

@@ -84,6 +84,7 @@ describe('Tavily Search provider', () => {
             title: 'Cordis',
             url: 'https://example.com/cordis',
             content: '  clean snippet  ',
+            published_date: '2026-12-02',
             score: 0.81,
           },
           { url: 'https://example.com/no-title' },
@@ -106,7 +107,14 @@ describe('Tavily Search provider', () => {
     })
     expect(result).toEqual({
       query: 'cordis',
-      sources: [{ title: 'Cordis', url: 'https://example.com/cordis', snippet: 'clean snippet' }],
+      sources: [
+        {
+          title: 'Cordis',
+          url: 'https://example.com/cordis',
+          snippet: 'clean snippet',
+          date: '2026-12-02',
+        },
+      ],
     })
   })
 

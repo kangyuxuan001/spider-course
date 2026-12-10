@@ -9,7 +9,7 @@
 preset 把「一组插件」变成可命名、可选择、相互隔离的组合：
 
 ```text
-presets.yml
+agent.cordis.yml → presets
   └─ preset: standard
        ├─ SystemPrompt（该 preset 专属）
        ├─ ToolsService（该 preset 专属）
@@ -35,8 +35,8 @@ Agent ──绑定──> preset: standard
 
 | DSH | 本仓库 |
 |---|---|
-| YAML 中的 `@dsh-agent-preset` 行 | [presets.yml](../presets.yml) 的 `presets[]` |
-| `agent-preset-registry` 的 `default` | `presets.yml` 的 `default` |
+| YAML 中的 `@dsh-agent-preset` 行 | [agent.cordis.yml](../agent.cordis.yml) 的 `presets[]` |
+| `agent-preset-registry` 的 `default` | `agent.cordis.yml` 的 `default` |
 | 每个 preset 的独立 scope + Loader 树 | `ctx.isolate()` 的 `tools` / `systemPrompt` / `loader` realm + 独立 Loader |
 | 会话记录 preset ID | 暂未持久化；Agent 持有 `preset` 字段 |
 | 激活审计、代际、泄漏检查 | 只检查导入失败/激活失败，标记 `broken` |
@@ -74,12 +74,13 @@ const scope = this.ctx
 根组合只加载注册表：
 
 ```yaml
-- name: '@coridis/preset'
-  config:
-    path: presets.yml
+plugins:
+  - name: '@coridis/preset'
+    config:
+      path: agent.cordis.yml
 ```
 
-preset 定义：
+preset 定义（同一文件）：
 
 ```yaml
 default: standard
@@ -88,7 +89,7 @@ presets:
   - id: minimal
     name: 最小
     description: 只读工作区文件
-    persona: You are Coridis, a helpful software engineer assistant.
+    agentName: 小吴
     plugins:
       - name: '@coridis/fs'
         config:
@@ -96,9 +97,10 @@ presets:
           read: true
 ```
 
-- `plugins` 是普通 Cordis entry list，`name` 由 Loader 按包导出解析。
+- `plugins` 是普通 Cordis entry list，`name` 由 Loader 按包导出解析；以 `.` 开头的 `name` 按 preset 文件目录解析。
+- `agentName` 是 Agent 的对外名称，同时生成默认 persona（`You are <agentName>, a helpful software engineer assistant.`）；需要不同措辞时用 `persona` 覆盖。TUI 进入时用它做自我介绍。
 - `root: .` 在挂载时解析为进程工作目录；`dsh` 启动脚本会先切到仓库根。
-- `path` 相对当前工作目录；目前没有把 preset 文件路径解析到 `cordis.yml` 所在目录。
+- `path` 由 CLI 的 source loader 相对主配置目录解析；直接挂载 preset 时退回进程工作目录。插件行里的相对 `name` 相对 preset 文件目录。
 
 ## 5. 暂不实现
 

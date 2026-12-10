@@ -20,12 +20,15 @@ export interface Layout {
 }
 
 function messageText(message: SessionMessage): string {
-  return sanitize(
-    message.content
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join(''),
-  )
+  const text = message.content
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('')
+  const images = message.content
+    .filter((part) => part.type === 'image')
+    .map((part) => `[image: ${part.name ?? 'image'}]`)
+    .join('\n')
+  return sanitize([text, images].filter(Boolean).join('\n'))
 }
 
 export function renderHeader(model: string, cwd: string, layout: Layout): string {
@@ -62,6 +65,11 @@ export function renderUser(text: string, layout: Layout): string[] {
 export function renderAssistant(text: string, layout: Layout): string[] {
   if (!text) return []
   return wrapBlock(text, layout.columns, '• ', '  ')
+}
+
+/** 进入交互界面时的自我介绍；名称来自 preset。 */
+export function renderIntro(name: string, layout: Layout): string[] {
+  return renderAssistant(`我是 ${sanitize(name)}，可以帮你搜索网页、读取文件并回答问题。`, layout)
 }
 
 export function renderToolCall(name: string, args: string, layout: Layout): string[] {

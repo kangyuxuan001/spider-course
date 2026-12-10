@@ -13,8 +13,7 @@
  */
 
 import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import Loader from '@cordisjs/plugin-loader'
+import { dirname, resolve } from 'node:path'
 import type { EntryOptions } from '@cordisjs/plugin-loader'
 import { Context, FiberState, Service } from 'cordis'
 import z from 'schemastery'
@@ -24,6 +23,7 @@ import {
   ToolsService,
   type AgentPresetBinding,
 } from '@coridis/core'
+import { SourceLoader } from './source-loader.ts'
 
 export const name = 'preset'
 
@@ -33,7 +33,7 @@ export interface Config {
 }
 
 export const Config: z<Config> = z.object({
-  path: z.string().default('presets.yml'),
+  path: z.string().default('agent.cordis.yml'),
 })
 
 const DEFAULT_PERSONA = 'You are a helpful software engineer assistant.'
@@ -45,6 +45,9 @@ export interface PresetDefinition {
   readonly id: string
   readonly name?: string
   readonly description?: string
+  /** Agent 的对外名称；同时用于默认 persona 与 TUI 自我介绍。 */
+  readonly agentName?: string
+  /** 覆盖默认 persona；缺省时由 `agentName` 生成。 */
   readonly persona?: string
   readonly plugins?: readonly PresetPlugin[]
 }
@@ -59,6 +62,7 @@ export interface PresetInfo {
 }
 
 interface Runtime extends PresetInfo {
+  readonly agentName?: string
   readonly tools?: ToolsService
   readonly systemPrompt?: SystemPrompt
 }
@@ -66,6 +70,8 @@ interface Runtime extends PresetInfo {
 interface PresetFile {
   readonly default: string
   readonly presets: readonly PresetDefinition[]
+  /** preset 文件所在目录；子插件的相对说明符在导入时按它解析。 */
+  readonly sourceDir: string
 }
 
 declare module 'cordis' {
@@ -74,8 +80,8 @@ declare module 'cordis' {
   }
 }
 
-function readPresetFile(path: string): PresetFile {
-  const file = resolve(process.cwd(), path)
+function readPresetFile(path: string, baseDir: string): PresetFile {
+  const file = resolve(baseDir, path)
   let data: unknown
   try {
     data = parse(readFileSync(file, 'utf8'))
@@ -106,8 +112,8 @@ function readPresetFile(path: string): PresetFile {
     if (definition.plugins !== undefined && !Array.isArray(definition.plugins)) {
       throw new Error(`@coridis/preset: preset '${definition.id}' needs a "plugins" list`)
     }
-    for (const plugin of (definition.plugins as unknown[]) ?? []) {
-      if (!plugin || typeof plugin !== 'object' || typeof (plugin as { name?: unknown }).name !== 'string') {
+    for (const plugin of (definition.plugins as { name?: unknown }[] | undefined) ?? []) {
+      if (!plugin || typeof plugin !== 'object' || typeof plugin.name !== 'string') {
         throw new Error(`@coridis/preset: preset '${definition.id}' has an entry without "name"`)
       }
     }
@@ -117,7 +123,7 @@ function readPresetFile(path: string): PresetFile {
     throw new Error(`@coridis/preset: default preset '${record.default}' is not defined`)
   }
 
-  return record as unknown as PresetFile
+  return { ...(record as unknown as PresetFile), sourceDir: dirname(file) }
 }
 
 /** 声明式 preset 注册表；`Service.init` 期间完成全部挂载。 */
@@ -130,7 +136,9 @@ export class PresetRegistry extends Service {
 
   constructor(ctx: Context, config: Config) {
     super(ctx, 'presets')
-    this.file = readPresetFile(config.path)
+    // 主配置由 source loader 加载时，path 相对主配置目录；否则退回 cwd。
+    const root = this.ctx.get('loader') as { sourceDir?: string } | undefined
+    this.file = readPresetFile(config.path, root?.sourceDir ?? process.cwd())
     this.defaultPreset = this.file.default
   }
 
@@ -175,7 +183,12 @@ export class PresetRegistry extends Service {
     if (runtime.broken || !runtime.tools || !runtime.systemPrompt) {
       throw new Error(`@coridis/preset: preset '${requested}' is broken: ${runtime.broken ?? 'missing services'}`)
     }
-    return { preset: runtime.id, tools: runtime.tools, systemPrompt: runtime.systemPrompt }
+    return {
+      preset: runtime.id,
+      ...(runtime.agentName ? { agentName: runtime.agentName } : {}),
+      tools: runtime.tools,
+      systemPrompt: runtime.systemPrompt,
+    }
   }
 
   private async mount(definition: PresetDefinition): Promise<Runtime> {
@@ -186,11 +199,16 @@ export class PresetRegistry extends Service {
       .isolate('systemPrompt', Symbol(`${definition.id}:systemPrompt`))
       .isolate('loader', Symbol(`${definition.id}:loader`))
 
+    const agentName = definition.agentName
     await scope.plugin(SystemPrompt, {
-      personaPrefix: definition.persona ?? DEFAULT_PERSONA,
+      personaPrefix: definition.persona
+        ?? (agentName ? `You are ${agentName}, a helpful software engineer assistant.` : DEFAULT_PERSONA),
     })
     await scope.plugin(ToolsService)
-    await scope.plugin(Loader, this.ctx.baseUrl ? { baseUrl: this.ctx.baseUrl } : {})
+    await scope.plugin(SourceLoader, {
+      ...(this.ctx.baseUrl ? { baseUrl: this.ctx.baseUrl } : {}),
+      sourceDir: this.file.sourceDir,
+    })
     const loader = scope.get('loader')
     const tools = scope.get('tools')
     const systemPrompt = scope.get('systemPrompt')
@@ -214,6 +232,7 @@ export class PresetRegistry extends Service {
       id: definition.id,
       ...(definition.name ? { name: definition.name } : {}),
       ...(definition.description ? { description: definition.description } : {}),
+      ...(agentName ? { agentName } : {}),
       tools,
       systemPrompt,
     }

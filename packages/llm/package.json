@@ -1,6 +1,6 @@
 {
   "name": "@coridis/llm",
-  "description": "LLM seam with a DeepSeek provider adapter",
+  "description": "LLM seam with DeepSeek / Anthropic provider adapters",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -22,6 +22,7 @@
     "cordis": "^4.0.0-rc.12"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "schemastery": "^3.18.0"
   },
   "devDependencies": {

@@ -1,8 +1,12 @@
 #!/bin/sh
 set -e
 ROOT=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+ORIG=$PWD
 cd "$ROOT"
+# Harness Bench 在本题临时目录启动；bench 模式据此切回原目录并找到仓库配置。
+export DSH_ROOT="$ROOT"
+export DSH_CWD="$ORIG"
 if [ -x .local/bin/pnpm ]; then
-  exec .local/bin/pnpm dsh "$@"
+  exec .local/bin/pnpm --silent dsh "$@"
 fi
-exec pnpm dsh "$@"
+exec pnpm --silent dsh "$@"

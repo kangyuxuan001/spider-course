@@ -1,12 +1,15 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import type { SessionEvent } from '@coridis/core'
+import { renderAvatar } from '../apps/cli/src/tui/avatar.ts'
+import { avatarImageSequence, supportsInlineImages } from '../apps/cli/src/tui/avatar-image.ts'
 import { visibleWidth } from '../apps/cli/src/tui/format.ts'
 import {
   layoutInput,
   renderAssistant,
   renderEvent,
   renderHeader,
+  renderIntro,
   renderNotice,
   renderPanelBottom,
   renderPanelLine,
@@ -29,8 +32,76 @@ test('renders a user message with the prompt glyph', () => {
   assert.deepEqual(renderEvent(event, layout), ['› 你好'])
 })
 
+test('renders image attachments in user messages', () => {
+  const event: SessionEvent = {
+    seq: 1,
+    at: 1,
+    type: 'user/message',
+    message: {
+      role: 'user',
+      content: [
+        { type: 'text', text: '看图' },
+        {
+          type: 'image',
+          name: 'a.png',
+          source: { type: 'base64', mediaType: 'image/png', data: '' },
+        },
+      ],
+    },
+  }
+  assert.deepEqual(renderEvent(event, layout), ['› 看图', '  [image: a.png]'])
+})
+
 test('renders assistant text as an indented block', () => {
   assert.deepEqual(renderAssistant('第一行\n第二行', layout), ['• 第一行', '  第二行'])
+})
+
+test('picks the largest avatar variant that fits the terminal', () => {
+  assert.equal(renderAvatar(42, 40), undefined)
+  assert.equal(renderAvatar(100, 21), undefined)
+
+  for (const [columns, rows, height, width] of [
+    [43, 22, 12, 38],
+    [53, 25, 15, 48],
+    [59, 27, 17, 54],
+    [69, 30, 20, 64],
+  ] as const) {
+    const avatar = renderAvatar(columns, rows)
+    assert.ok(avatar)
+    assert.equal(avatar.lines.length, height)
+    assert.equal(avatar.width, width)
+    assert.equal(avatar.cellRows, height)
+    assert.ok(avatar.lines.every((line) => visibleWidth(line) === width))
+  }
+  assert.ok(renderAvatar(69, 30)!.lines.some((line) => line.includes('\x1b[38;2;')))
+})
+
+test('shifts avatar pixels for idle animation frames', () => {
+  const base = renderAvatar(100, 30)
+  const shifted = renderAvatar(100, 30, 2)
+  assert.ok(base && shifted)
+  assert.equal(shifted.lines.length, base.lines.length)
+  assert.notEqual(shifted.lines.join('\n'), base.lines.join('\n'))
+})
+
+test('builds an iTerm2 inline image sequence sized in cells', () => {
+  const sequence = avatarImageSequence(54, 17)
+  assert.ok(sequence.startsWith('\x1b]1337;File=inline=1;width=54;height=17;'))
+  assert.ok(sequence.endsWith('\x07'))
+  assert.ok(sequence.length > 10_000)
+})
+
+test('detects terminals that support inline images', () => {
+  assert.equal(supportsInlineImages({ TERM_PROGRAM: 'vscode' }), true)
+  assert.equal(supportsInlineImages({ TERM_PROGRAM: 'iTerm.app' }), true)
+  assert.equal(supportsInlineImages({ WEZTERM_EXECUTABLE: '/usr/bin/wezterm' }), true)
+  assert.equal(supportsInlineImages({ TERM_PROGRAM: 'xterm-256color' }), false)
+})
+
+test('renders the agent introduction with its preset name', () => {
+  assert.deepEqual(renderIntro('小吴', layout), [
+    '• 我是 小吴，可以帮你搜索网页、读取文件并回答问题。',
+  ])
 })
 
 test('renders tool calls with a compact argument summary', () => {

@@ -72,7 +72,8 @@ function mapSources(results: readonly unknown[]): WebSearchSource[] {
         ? content.slice(0, MAX_SNIPPET_CHARS)
         : content
       : undefined
-    return [{ title, url, ...(snippet ? { snippet } : {}) }]
+    const date = text(record.published_date)
+    return [{ title, url, ...(snippet ? { snippet } : {}), ...(date ? { date } : {}) }]
   })
 }
 

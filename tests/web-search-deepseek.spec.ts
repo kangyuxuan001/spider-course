@@ -88,6 +88,7 @@ describe('DeepSeek Search provider', () => {
             url: 'https://example.com/cordis',
             snippet: 'short',
             summary: 'long',
+            date: '2026-12-02',
             site_name: 'example',
           },
           { url: 'https://example.com/no-title' },
@@ -105,7 +106,12 @@ describe('DeepSeek Search provider', () => {
     expect(result).toEqual({
       query: 'cordis',
       sources: [
-        { title: 'Cordis', url: 'https://example.com/cordis', snippet: 'long' },
+        {
+          title: 'Cordis',
+          url: 'https://example.com/cordis',
+          snippet: 'long',
+          date: '2026-12-02',
+        },
       ],
     })
   })

@@ -19,17 +19,28 @@
 没有 profile，也没有 bundle patch。根组合是仓库根的普通 Cordis 配置：
 
 ```yaml
-- name: '@coridis/core'
-  config: { personaPrefix: '...', maxStepsPerTurn: 32 }
-- name: '@coridis/llm'
-  config: { provider: deepseek, model: deepseek-chat }
-- name: '@coridis/preset'
-  config: { path: presets.yml }
+plugins:
+  - id: core
+    name: '@coridis/core'
+    config: { personaPrefix: '...', maxStepsPerTurn: 32 }
+  - id: llm
+    name: '@coridis/llm'
+    config:
+      provider: deepseek
+      model: deepseek-chat
+      providers:
+        deepseek: { apiKeyEnv: DEEPSEEK_API_KEY, baseUrl: https://api.deepseek.com }
+        anthropic: { apiKeyEnv: ANTHROPIC_API_KEY, baseUrl: https://api.anthropic.com }
+  - id: preset
+    name: '@coridis/preset'
+    config: { path: agent.cordis.yml }
+model:
+  entry: llm
 ```
 
-`apps/cli` 把它交给 `@cordisjs/plugin-loader`。每一行直接对应一个包的 group plugin；`--config` 指向另一份文件即可换根组合。
+`apps/cli` 把它交给 `@cordisjs/plugin-loader`。每一行直接对应一个包的 group plugin；`--config` 指向另一份文件即可换根组合。插件说明符只出现在配置里，app 不 import 具体插件；以 `.` 开头的说明符按配置文件目录解析。
 
-Agent 能力由 `presets.yml` 声明。每个 preset 的 `plugins` 也是普通 Cordis 插件行；`@coridis/preset` 为它创建隔离 realm，挂载独立的 `SystemPrompt` 与 `ToolsService`，再加载子插件。Agent 创建时绑定 preset，`agent.systemPrompt` / `agent.tools` 只包含该组合；根 context 的同名服务只作为无 preset 时的回退。
+Agent 能力由同一文件的 `presets` 段声明。每个 preset 的 `plugins` 也是普通 Cordis 插件行；`@coridis/preset` 为它创建隔离 realm，挂载独立的 `SystemPrompt` 与 `ToolsService`，再加载子插件。Agent 创建时绑定 preset，`agent.systemPrompt` / `agent.tools` 只包含该组合；根 context 的同名服务只作为无 preset 时的回退。
 
 每个 group plugin（`src/index.ts`）只做两件事：用 `ctx.plugin()` 挂载本包内的 seam / provider / consumer，把 group 配置分发下去。
 
@@ -80,13 +91,13 @@ seam 的价值在于 provider 替换：把 `ctx.fs` 换成远程沙箱实现，`
 
 归域规则：
 
-- **Session 事件**是可持久化事实，追加到 `SessionEvent` 日志；模型历史只能从日志投影。交互式 CLI 按会话把事件追加到工作区 `.cordis/sessions/<id>.jsonl`，启动时恢复最近一次，`/resume` 可切换；core 的 store 本身仍只在内存中。
+- **Session 事件**是可持久化事实，追加到 `SessionEvent` 日志；模型历史只能从日志投影。交互式 CLI 按会话把事件追加到工作区 `.cordis/sessions/<id>.jsonl`，每次启动新建会话，`/resume` 可切换历史；core 的 store 本身仍只在内存中。
 - **Agent 事件**携带 live `Agent`，用于观察或拦截进行中的工作。
 - **能力事件**（`tools/*`、`llm/stream`）把策略挂到 seam 上，不 import loop。
 
 ## Turn flow
 
-**step** 是一次模型请求加它触发的工具调用。**turn** 是零个或多个 step：在首个输入被 claim 前开始，在没有欠账后结束。
+**step** 是一次模型请求加它触发的工具调用。**turn** 是零个或多个 step：在首个输入被 claim 前开始，在没有欠账后结束。若 core 配置了 `firstStepTool` 且该工具在本 step 可用，第一个 step 通过 `tool_choice` 强制调用它；后续 step 恢复 `auto`。系统提示固定包含 persona 与当前日期，再接该 preset 注册的 section。
 
 ```text
 turn/start
@@ -107,14 +118,14 @@ turn/end
 
 | 目标 | 机制 |
 |---|---|
-| 增加模型 provider | 在 `@coridis/llm` 加一个 provider 文件，并在 group `apply()` 的分发里加一行 |
+| 增加模型 provider | 在 `@coridis/llm` 加一个 adapter 文件，并注册到 group 的 `providers` 表；配置只改 `provider` / `model` |
 | 增加模型可见能力 | 在 `ctx.tools` 注册工具；schema 会进入 prompt 装配 |
-| 改变 Agent 能力组合 | 改 `presets.yml` 的 preset，或新增 preset；CLI 用 `--preset` 选择 |
+| 改变 Agent 能力组合 | 改 `agent.cordis.yml` 的 `presets`，或新增 preset；CLI 用 `--preset` 选择 |
 | 增加文件访问或策略 | 替换 `ctx.fs` provider，或监听相关事件 |
 | 增加搜索/抓取来源 | 在 `ctx.web` 注册 search / fetch provider |
 | 拦截请求、工具或 turn | 使用对应的 `agent/*`、`tools/*`、`llm/stream` 事件 |
 | 给模型增加上下文 | 增加 `SessionEvent` 并在消息投影中读取 |
-| 改变默认组合 | 改 `cordis.yml`，或新增一份配置文件 |
+| 改变默认组合 | 改 `agent.cordis.yml` 的 `plugins`，或新增一份配置文件 |
 
 ## 实现顺序
 
@@ -125,8 +136,8 @@ turn/end
 3. `core/tools.ts` + `@coridis/fs`：第一个工具 `read`。
 4. `@coridis/web`：`web_search`、`web_fetch`。
 5. `core/agent.ts` + `core/agent-loop.ts`：step/turn 与工具调用闭环。
-6. `apps/cli` + `cordis.yml`：组合并启动一次性任务或交互式聊天。
-7. `@coridis/preset` + `presets.yml`：声明式 Agent 能力组合与隔离挂载。
+6. `apps/cli` + `agent.cordis.yml`：组合并启动一次性任务或交互式聊天。
+7. `@coridis/preset` + `agent.cordis.yml` 的 `presets`：声明式 Agent 能力组合与隔离挂载。
 8. 权限、压缩、子 agent 等，按独立包加入。
 
 第 1–7 步已实现；第 8 步未开始。

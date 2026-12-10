@@ -1,0 +1,88 @@
+# Coridis 组合。`coridis` 启动器把 `plugins` 交给 Cordis loader，
+# 把 `default` / `presets` 交给 @coridis/preset；插件说明符只出现在本文件。
+#
+# 每行是一个插件；service 依赖由插件自身的 inject 表达，行顺序只影响诊断可读性。
+# 相对路径（以 `.` 开头）按本文件所在目录解析。
+#
+# 覆盖方式：复制本文件，改完后用 `coridis --config ./my.yml` 启动。
+
+plugins:
+  - id: core
+    name: '@coridis/core'
+    config:
+      personaPrefix: 'You are 小吴, a helpful software engineer assistant.'
+      maxStepsPerTurn: 32
+      # 每轮第一个 step 强制先搜索；之后由模型决定是否 web_fetch。
+      firstStepTool: web_search
+
+  - id: llm
+    name: '@coridis/llm'
+    config:
+      # 切厂商只改 provider 与 model；其余配置按 id 分块。
+      provider: deepseek
+      model: deepseek-chat
+      providers:
+        deepseek:
+          apiKeyEnv: DEEPSEEK_API_KEY
+          baseUrl: https://api.deepseek.com
+        anthropic:
+          apiKeyEnv: ANTHROPIC_API_KEY
+          baseUrl: https://api.anthropic.com
+          maxTokens: 64000
+
+  # Agent 能力由 preset 声明；换 preset 不需要改本文件。
+  - id: preset
+    name: '@coridis/preset'
+    config:
+      path: agent.cordis.yml
+
+# app 只认“模型”这个角色，不认插件包名。
+# `entry` 是下面某个 entry 的 id 或插件说明符；`path` 默认 model，相对 entry.config。
+model:
+  entry: llm
+
+# Agent 能力组合。每个 preset 的 plugins 是普通 Cordis 插件行，
+# 在独立隔离 realm 中挂载；注册表按 default 选择，CLI 可用 --preset 覆盖。
+default: standard
+
+presets:
+  - id: minimal
+    name: 最小
+    description: 只读工作区文件
+    agentName: 小吴
+    plugins:
+      - name: '@coridis/fs'
+        config:
+          root: .
+          read: true
+
+  - id: standard
+    name: 标准
+    description: 读文件、搜索并抓取网页
+    agentName: 小吴
+    plugins:
+      - name: '@coridis/fs'
+        config:
+          root: .
+          read: true
+      - name: '@coridis/web'
+        config:
+          search: true
+          fetch: true
+          searchProviders:
+            - deepseek
+            - tavily
+            - sogou
+            - duckduckgo
+          searchRouting:
+            mode: adaptive
+          fetchProviders:
+            - deepseek
+            - http
+          deepseek:
+            apiKeyEnv: DEEPSEEK_API_KEY
+            baseUrl: https://api.deepseek.com
+          tavily:
+            apiKeyEnv: TAVILY_API_KEY
+            baseUrl: https://api.tavily.com
+            searchDepth: basic

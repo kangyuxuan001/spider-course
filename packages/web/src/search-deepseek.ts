@@ -58,7 +58,8 @@ function mapSources(results: readonly unknown[]): WebSearchSource[] {
     const url = text(record.url)
     if (!title || !url || !isHttpUrl(url)) return []
     const snippet = text(record.summary) ?? text(record.snippet)
-    return [{ title, url, ...(snippet ? { snippet } : {}) }]
+    const date = text(record.date)
+    return [{ title, url, ...(snippet ? { snippet } : {}), ...(date ? { date } : {}) }]
   })
 }
 

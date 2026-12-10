@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import type { ImagePart } from '@coridis/llm'
 import { Context, Service } from 'cordis'
 
 /** 一次会话的稳定标识。 */
@@ -16,6 +17,8 @@ export interface TextBlock {
   readonly type: 'text'
   readonly text: string
 }
+
+export type ImageBlock = ImagePart
 
 export interface ToolCallBlock {
   readonly type: 'tool-call'
@@ -31,7 +34,7 @@ export interface ToolResultBlock {
   readonly isError?: boolean
 }
 
-export type ContentBlock = TextBlock | ToolCallBlock | ToolResultBlock
+export type ContentBlock = TextBlock | ImageBlock | ToolCallBlock | ToolResultBlock
 
 export type MessageRole = 'system' | 'user' | 'assistant' | 'tool'
 

@@ -39,6 +39,30 @@ describe('CLI session log', () => {
     expect(ctx.sessions.deriveMessages(restored)).toEqual(ctx.sessions.deriveMessages(session))
   })
 
+  it('round-trips image attachments through the log', async () => {
+    const ctx = await createContext()
+    const log = new SessionLog(ctx, tempDir())
+    const id = log.newId()
+    const session = ctx.sessions.create()
+    log.track(session, id)
+    const image = {
+      type: 'image' as const,
+      name: 'a.png',
+      source: { type: 'base64' as const, mediaType: 'image/png' as const, data: 'QUJD' },
+    }
+    session.append({
+      type: 'user/message',
+      message: {
+        role: 'user',
+        content: [{ type: 'text', text: 'look' }, image],
+      },
+    })
+
+    const restored = ctx.sessions.create({ seed: log.load(id) })
+    expect(ctx.sessions.deriveMessages(restored)).toEqual(ctx.sessions.deriveMessages(session))
+    expect(ctx.sessions.deriveMessages(restored)[0]!.content).toContainEqual(image)
+  })
+
   it('keeps each session in its own file when switching', async () => {
     const ctx = await createContext()
     const log = new SessionLog(ctx, tempDir())

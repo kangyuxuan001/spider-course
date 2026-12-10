@@ -21,6 +21,8 @@ export type AgentId = string & { readonly __brand: 'AgentId' }
  */
 export interface AgentPresetBinding {
   readonly preset: string
+  /** 面向用户的名称；由 preset 声明，缺省时展示层不显示自我介绍。 */
+  readonly agentName?: string
   readonly tools: ToolsService
   readonly systemPrompt: SystemPrompt
 }

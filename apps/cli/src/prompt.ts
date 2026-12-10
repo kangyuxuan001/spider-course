@@ -2,6 +2,7 @@
 
 import { stderr, stdout } from 'node:process'
 import type { Agent, TurnResult } from '@coridis/core'
+import type { ImagePart } from '@coridis/llm'
 import type { Context } from 'cordis'
 
 function printReply(result: TurnResult): void {
@@ -20,7 +21,19 @@ function printReply(result: TurnResult): void {
   }
 }
 
-export async function runPrompt(ctx: Context, agent: Agent, prompt: string): Promise<void> {
+export interface RunPromptOptions {
+  /** 附加到本轮用户消息的图片。 */
+  readonly images?: readonly ImagePart[]
+  /** 为 false 时不打印回答；Harness Bench 自己输出 `<hb_result>`。 */
+  readonly print?: boolean
+}
+
+export async function runPrompt(
+  ctx: Context,
+  agent: Agent,
+  prompt: string,
+  options: RunPromptOptions = {},
+): Promise<TurnResult | undefined> {
   const controller = new AbortController()
   const onSigint = (): void => {
     if (controller.signal.aborted) process.exit(130)
@@ -29,10 +42,14 @@ export async function runPrompt(ctx: Context, agent: Agent, prompt: string): Pro
   }
   process.on('SIGINT', onSigint)
   try {
-    const result = await ctx.agentLoop.run(agent, prompt, { signal: controller.signal })
-    printReply(result)
+    const result = await ctx.agentLoop.run(agent, prompt, {
+      signal: controller.signal,
+      images: options.images ?? [],
+    })
+    if (options.print !== false) printReply(result)
+    return result
   } catch (error) {
-    if (controller.signal.aborted) return
+    if (controller.signal.aborted) return undefined
     throw error
   } finally {
     process.off('SIGINT', onSigint)

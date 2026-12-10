@@ -4,17 +4,17 @@ import * as core from '../packages/core/src/index.ts'
 import * as llm from '../packages/llm/src/index.ts'
 import * as preset from '../packages/preset/src/index.ts'
 import { UNTRUSTED_NOTICE } from '../packages/web/src/trust.ts'
-import { loadEntries } from '../apps/cli/src/config.ts'
+import { loadConfig } from '../apps/cli/src/config.ts'
 
-const entries = loadEntries('cordis.yml')
+const entries = loadConfig('agent.cordis.yml').entries
 
 function configOf(name: string): Record<string, unknown> {
   const entry = entries.find((item) => item.name === name)
-  if (!entry) throw new Error(`cordis.yml: missing ${name}`)
+  if (!entry) throw new Error(`agent.cordis.yml: missing ${name}`)
   return (entry.config ?? {}) as Record<string, unknown>
 }
 
-/** 用 cordis.yml 的配置组装 core + llm + preset，不经过 loader。 */
+/** 用 agent.cordis.yml 的配置组装 core + llm + preset，不经过 loader。 */
 async function createContext(): Promise<Context> {
   const ctx = new Context()
   await ctx.plugin(core, configOf('@coridis/core') as core.Config)
@@ -24,7 +24,7 @@ async function createContext(): Promise<Context> {
 }
 
 describe('coridis skeleton', () => {
-  it('loads cordis.yml into a Cordis context', async () => {
+  it('loads agent.cordis.yml into a Cordis context', async () => {
     expect(entries.map((entry) => entry.name)).toEqual([
       '@coridis/core',
       '@coridis/llm',
@@ -43,6 +43,8 @@ describe('coridis skeleton', () => {
     const agent = ctx.agents.create({ session: ctx.sessions.create() })
     const assembly = await agent.systemPrompt.assemble({ agent })
     expect(assembly.tools.map((tool) => tool.name).sort()).toEqual(['read', 'web_fetch', 'web_search'])
+    expect(assembly.text).toMatch(/Current date: \d{4}-\d{2}-\d{2}/)
+    expect(assembly.text).toContain('trust the tool results and their dates')
   })
 
   it('runs a read tool call through tools/pre-execute and tools/post-execute', async () => {
@@ -76,9 +78,12 @@ describe('coridis skeleton', () => {
 
     const searchText = search.output.render({
       query: 'cordis',
-      sources: [{ title: 'Cordis', url: 'https://example.com/cordis' }],
+      sources: [
+        { title: 'Cordis', url: 'https://example.com/cordis', date: '2026-12-02' },
+      ],
     })
     expect(searchText).toContain('1. Cordis')
+    expect(searchText).toContain('Date: 2026-12-02')
     expect(searchText.endsWith(UNTRUSTED_NOTICE)).toBe(true)
     expect(search.description.endsWith(UNTRUSTED_NOTICE)).toBe(true)
 

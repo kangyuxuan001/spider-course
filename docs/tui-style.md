@@ -193,7 +193,7 @@ enter 发送 · shift-enter 换行 · esc 中断 · /help
 
 ### 斜杠命令
 
-命令在本地执行，不发给模型：
+启动时总是新建会话，不回放上次历史；历史会话通过 `/resume` 查看。命令在本地执行，不发给模型：
 
 | 命令 | 行为 |
 |---|---|
@@ -201,6 +201,7 @@ enter 发送 · shift-enter 换行 · esc 中断 · /help
 | `/new` | 新建 session 与对应文件，清空转录，保留头部 |
 | `/resume` | 列出已保存的会话；`/resume <编号>` 切换并回放历史 |
 | `/sessions` | `/resume` 的别名 |
+| `/image` | 为下一条消息附加图片；`/image <路径>`，可重复 |
 | `/clear` | `/new` 的别名 |
 | `/quit` | 退出 |
 
@@ -211,6 +212,8 @@ enter 发送 · shift-enter 换行 · esc 中断 · /help
 ### 数据来源
 
 - **权威转录**只来自 `session/event`：`user/message`、`assistant/message`、`tool/call`、`tool/result`。
+- 进入交互模式前，先在备用屏幕播放约 1.3 秒的头像浮动动画（5 帧、按像素上下平移），再进入聊天；聊天内的头像是静态的。
+- 进入交互模式时，转录区顶部先显示头像（去背透明背景的真彩色半块字符画）和 preset `agentName` 的自我介绍；两者都只是界面提示，不写入会话日志，也不进入模型上下文。头像按终端剩余空间选最大档（38×12 / 48×15 / 54×17 / 64×20 单元格）；低于 43 列或 22 行、或 `NO_COLOR` 时不显示。支持 iTerm2 inline image 的终端（VS Code 需开启 `terminal.integrated.enableImages` 与 GPU 加速）会在同一区域叠加真实图片，字符画保留为回退。
 - **实时预览**来自 `llm/stream` waterfall 包装：监听 `text-delta` 累积到当前 live 块，然后 `yield* next()` 原样转发。监听器不修改 chunk。
 - 收到 `assistant/message` 时清掉 live 块，再按事件渲染正式消息，避免重复。
 - 中断时 live 块可能已有部分文本，但它不在会话日志中；TUI 必须丢弃并在转录区追加 `! 已中断，未完成的回复未写入会话`。这保证界面与会话日志一致。

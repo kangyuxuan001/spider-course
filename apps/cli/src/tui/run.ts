@@ -4,8 +4,11 @@ import { homedir } from 'node:os'
 import { stdin, stdout } from 'node:process'
 import readline, { type Key } from 'node:readline'
 import type { Agent, SessionEvent, SessionEventInput, TurnResult } from '@coridis/core'
-import type { StreamChunk } from '@coridis/llm'
+import type { ImagePart, StreamChunk } from '@coridis/llm'
 import type { Context } from 'cordis'
+import { loadImage } from '../image.ts'
+import { renderAvatar } from './avatar.ts'
+import { avatarImageSequence, supportsInlineImages } from './avatar-image.ts'
 import { sanitize, wrap } from './format.ts'
 import type { SavedSession, SessionLog } from '../session-log.ts'
 import { isNewlineSequence, kittyAction, type KeyAction } from './keys.ts'
@@ -15,6 +18,7 @@ import {
   renderEvent,
   renderHeader,
   renderHints,
+  renderIntro,
   renderNotice,
   renderPanelBottom,
   renderPanelLine,
@@ -48,6 +52,7 @@ class Tui {
   private agent: Agent
   private input = ''
   private cursor = 0
+  private pendingImages: ImagePart[] = []
   private history: string[] = []
   private historyIndex = 0
   private pasting = false
@@ -71,6 +76,8 @@ class Tui {
   private hasContent = false
   private footerAbove = 0
   private footerRows = 0
+  private avatarView: { total: number; after: number; rows: number } | undefined
+  private avatarFrame = 0
   private resolveExit!: () => void
 
   constructor(
@@ -256,7 +263,9 @@ class Tui {
   }
 
   private readonly onResize = (): void => {
-    if (!this.closed) this.redrawLiveAndFooter()
+    if (this.closed) return
+    this.avatarView = undefined
+    this.redrawLiveAndFooter()
   }
 
   private readonly onSigint = (): void => {
@@ -283,17 +292,44 @@ class Tui {
   private drawHistory(): void {
     const outer = this.layout()
     const inner = this.layout(true)
+    let lines = 0
+    let avatarRows = 0
+    const writeLine = (line: string): void => {
+      this.write(`${renderPanelLine(line, outer)}\n`)
+      lines += 1
+    }
+    this.avatarView = undefined
+    this.avatarFrame = 0
+    if (this.agent.agentName) {
+      const avatar = colorEnabled() ? renderAvatar(outer.columns, stdout.rows ?? 0) : undefined
+      if (avatar) {
+        avatarRows = avatar.cellRows
+        for (const line of avatar.lines) writeLine(line)
+        // 空闲动画运行时先不叠加图片，避免遮住字符画帧；恢复的会话仍用清晰图片。
+        if (this.agent.session.events.length > 0 && supportsInlineImages()) {
+          this.write(`\x1b[${avatar.cellRows}A\x1b[${avatar.left + 2}C\x1b7`)
+          this.write(avatarImageSequence(avatar.width, avatar.cellRows))
+          this.write(`\x1b8\x1b[${avatar.cellRows}B\r`)
+        }
+      }
+      for (const line of renderIntro(this.agent.agentName, inner)) writeLine(line)
+      writeLine('')
+      this.hasContent = true
+    }
     for (const event of this.agent.session.events) {
       if (event.type === 'turn/end') {
         this.separator = true
         continue
       }
-      const lines = renderEvent(event, inner)
-      if (!lines.length) continue
-      if (this.separator && this.hasContent) lines.unshift('')
+      const rendered = renderEvent(event, inner)
+      if (!rendered.length) continue
+      if (this.separator && this.hasContent) rendered.unshift('')
       if (event.type === 'user/message') this.separator = false
-      for (const line of lines) this.write(`${renderPanelLine(line, outer)}\n`)
+      for (const line of rendered) writeLine(line)
       this.hasContent = true
+    }
+    if (avatarRows > 0) {
+      this.avatarView = { total: lines, after: lines - avatarRows, rows: avatarRows }
     }
   }
 
@@ -318,7 +354,11 @@ class Tui {
     this.spinner = (this.spinner + 1) % SPINNER.length
     const faceChanged = this.ticks % 5 === 0
     if (faceChanged) this.face = (this.face + 1) % FACES.length
-    if (this.busy || faceChanged) this.redrawFooter()
+    if (this.busy) {
+      this.redrawFooter()
+    } else if (faceChanged) {
+      if (!this.animateAvatar()) this.redrawFooter()
+    }
   }
 
   private clearFooter(): void {
@@ -352,6 +392,28 @@ class Tui {
     if (this.closed) return
     this.clearFooter()
     this.drawFooter()
+  }
+
+  /** 原地重绘头像；调用方保证当前光标在输入区。 */
+  private redrawAvatar(offset: number): boolean {
+    const view = this.avatarView
+    if (this.closed || !view || this.footerRows === 0) return false
+    const outer = this.layout()
+    const avatar = renderAvatar(outer.columns, stdout.rows ?? 0, offset)
+    if (!avatar || avatar.cellRows !== view.rows) return false
+    this.clearFooter()
+    this.write(`\x1b[${view.total}A\r`)
+    for (const line of avatar.lines) this.write(`${renderPanelLine(line, outer)}\n`)
+    this.write(`\x1b[${view.after}B\r`)
+    this.drawFooter()
+    this.avatarFrame = offset
+    return true
+  }
+
+  /** 欢迎页空闲时让头像轻微上下浮动；开始对话后停住。 */
+  private animateAvatar(): boolean {
+    if (this.busy || !this.avatarView || this.agent.session.events.length > 0) return false
+    return this.redrawAvatar(this.avatarFrame === 0 ? 2 : 0)
   }
 
   private moveUp(rows: number): void {
@@ -569,17 +631,21 @@ class Tui {
     const text = this.input.trim()
     this.input = ''
     this.cursor = 0
-    if (!text) {
+    if (!text && !this.pendingImages.length) {
       this.redrawFooter()
       return
     }
-    this.history.push(text)
-    this.historyIndex = this.history.length
+    if (text) {
+      this.history.push(text)
+      this.historyIndex = this.history.length
+    }
     if (text.startsWith('/')) {
       this.command(text)
       return
     }
-    void this.runTurn(text)
+    const images = this.pendingImages
+    this.pendingImages = []
+    void this.runTurn(text, images)
   }
 
   private command(text: string): void {
@@ -589,11 +655,28 @@ class Tui {
       return
     }
     if (name === '/new' || name === '/clear') {
+      this.pendingImages = []
       this.activate(this.log.newId(), [])
       return
     }
     if (name === '/resume' || name === '/sessions') {
+      this.pendingImages = []
       this.resume(text)
+      return
+    }
+    if (name === '/image') {
+      const path = text.slice(name.length).trim()
+      if (!path) {
+        this.appendNotice('用法：/image <路径>')
+        return
+      }
+      try {
+        const image = loadImage(path)
+        this.pendingImages.push(image)
+        this.appendNotice(`已附加图片：${image.name ?? path}（共 ${this.pendingImages.length} 张）`)
+      } catch (error) {
+        this.appendNotice(error instanceof Error ? error.message : String(error), true)
+      }
       return
     }
     if (name === '/quit') {
@@ -610,6 +693,7 @@ class Tui {
       '  /help    显示帮助',
       '  /new     新建会话',
       '  /resume  列出并切换会话（/resume <编号>）',
+      '  /image   为下一条消息附加图片（/image <路径>）',
       '  /clear   新建会话（同 /new）',
       '  /quit    退出',
       '快捷键：enter 发送 · shift-enter 换行 · esc 中断 · ctrl-c 清空/退出 · ctrl-d 退出',
@@ -681,7 +765,8 @@ class Tui {
     this.redrawLiveAndFooter()
   }
 
-  private async runTurn(prompt: string): Promise<void> {
+  private async runTurn(prompt: string, images: readonly ImagePart[] = []): Promise<void> {
+    if (this.avatarFrame !== 0) this.redrawAvatar(0)
     this.busy = true
     this.phase = 'generating'
     this.error = undefined
@@ -691,7 +776,7 @@ class Tui {
     this.controller = new AbortController()
     this.redrawFooter()
     try {
-      await this.ctx.agentLoop.run(this.agent, prompt, { signal: this.controller.signal })
+      await this.ctx.agentLoop.run(this.agent, prompt, { signal: this.controller.signal, images })
     } catch (error) {
       if (this.controller?.signal.aborted) {
         this.appendNotice('已中断，未完成的回复未写入会话')

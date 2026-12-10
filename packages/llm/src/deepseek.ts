@@ -13,8 +13,10 @@ import type {
   ContentPart,
   FinishReason,
   GenerateOptions,
+  ImagePart,
   LlmProvider,
   StreamChunk,
+  ToolChoice,
 } from './types.ts'
 
 export const name = 'llm-deepseek'
@@ -35,9 +37,13 @@ export const DeepSeekConfig: z<DeepSeekConfig> = z.object({
   model: z.string().default('deepseek-chat'),
 })
 
+type OpenAIContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+
 interface ChatMessage {
   role: string
-  content: string | null
+  content: string | OpenAIContentPart[] | null
   tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   tool_call_id?: string
 }
@@ -58,6 +64,11 @@ interface StreamPayload {
 
 function textOf(parts: readonly ContentPart[]): string {
   return parts.filter((part) => part.type === 'text').map((part) => part.text).join('')
+}
+
+function imageUrl(part: ImagePart): string {
+  if (part.source.type === 'url') return part.source.url
+  return `data:${part.source.mediaType};base64,${part.source.data}`
 }
 
 /** 把会话消息展开成 OpenAI 兼容的 role/content 行。 */
@@ -91,7 +102,19 @@ function toChatMessages(options: GenerateOptions): ChatMessage[] {
       continue
     }
 
-    result.push({ role: message.role, content: textOf(message.content) })
+    const parts = message.content.filter((part) => part.type === 'text' || part.type === 'image')
+    if (parts.some((part) => part.type === 'image')) {
+      result.push({
+        role: message.role,
+        content: parts.map((part) =>
+          part.type === 'image'
+            ? { type: 'image_url' as const, image_url: { url: imageUrl(part) } }
+            : { type: 'text' as const, text: part.text },
+        ),
+      })
+    } else {
+      result.push({ role: message.role, content: textOf(message.content) })
+    }
   }
   return result
 }
@@ -102,6 +125,13 @@ function finishReasonOf(reason: string | null | undefined): FinishReason {
   return 'stop'
 }
 
+/** OpenAI 兼容的 tool_choice 形状。 */
+function toolChoiceOf(choice: ToolChoice): unknown {
+  return typeof choice === 'string'
+    ? choice
+    : { type: 'function', function: { name: choice.name } }
+}
+
 export class DeepSeekProvider implements LlmProvider {
   readonly id = 'deepseek'
   readonly models = ['deepseek-chat', 'deepseek-reasoner']
@@ -109,10 +139,13 @@ export class DeepSeekProvider implements LlmProvider {
   constructor(readonly config: DeepSeekConfig) {}
 
   async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
-    const apiKey = process.env[this.config.apiKeyEnv]
+    // Harness Bench 用本题临时端点与凭据，不走共享的 DEEPSEEK_API_KEY，
+    // 避免同一凭据被 web provider 发到其他域名。
+    const apiKey = process.env.CORIDIS_BENCH_API_KEY ?? process.env[this.config.apiKeyEnv]
     if (!apiKey) throw new Error(`@coridis/llm: environment variable ${this.config.apiKeyEnv} is not set`)
 
-    const url = `${this.config.baseUrl.replace(/\/$/, '')}/chat/completions`
+    const baseUrl = process.env.CORIDIS_BENCH_BASE_URL ?? this.config.baseUrl
+    const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`
     const body = {
       model: options.model ?? this.config.model,
       messages: toChatMessages(options),
@@ -127,7 +160,7 @@ export class DeepSeekProvider implements LlmProvider {
                 parameters: tool.parameters,
               },
             })),
-            tool_choice: 'auto',
+            tool_choice: options.toolChoice ? toolChoiceOf(options.toolChoice) : 'auto',
           }
         : {}),
       ...(options.maxTokens === undefined ? {} : { max_tokens: options.maxTokens }),
