@@ -3,11 +3,12 @@
 import { dirname, resolve } from 'node:path'
 import { stdin, stdout } from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { ImagePart } from '@coridis/llm'
 import { Context, FiberState } from 'cordis'
 import { DEFAULT_CONFIG_PATH, UsageError, type CliOptions } from './args.ts'
-import { renderBenchResult, snapshotWorkspace, writeBenchResult } from './bench.ts'
+import { BENCH_DEADLINE_MS, renderBenchResult, snapshotWorkspace, writeBenchResult } from './bench.ts'
 import { loadConfig, readPath, type LoadedConfig } from './config.ts'
-import { loadImage } from './image.ts'
+import { extractImageUrls, loadImage, loadImageUrl } from './image.ts'
 import { runPrompt } from './prompt.ts'
 import { SessionLog } from './session-log.ts'
 import { SourceLoader } from './source-loader.ts'
@@ -63,10 +64,16 @@ export async function boot(options: CliOptions): Promise<void> {
   if (options.mode === 'prompt') {
     const workDir = process.cwd()
     const before = options.bench ? snapshotWorkspace(workDir) : undefined
+    const attachments = options.bench
+      ? (await Promise.all(extractImageUrls(options.prompt).map(loadImageUrl))).filter(
+          (image): image is ImagePart => image !== undefined,
+        )
+      : []
     const agent = ctx.agents.create({ session: ctx.sessions.create(), ...preset })
     const result = await runPrompt(ctx, agent, options.prompt, {
-      images: options.images.map(loadImage),
+      images: [...options.images.map(loadImage), ...attachments],
       print: !options.bench,
+      ...(options.bench ? { deadlineMs: BENCH_DEADLINE_MS } : {}),
     })
     if (options.bench && before && result) {
       stdout.write(renderBenchResult(writeBenchResult(result.events, workDir, before)))

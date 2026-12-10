@@ -67,6 +67,49 @@ async function setup(firstStepTool: string, registerSearch: boolean) {
   return { ctx, provider, agent }
 }
 
+class AbortableLlm implements LlmProvider {
+  readonly id = 'abortable'
+
+  async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
+    yield { type: 'text-delta', text: 'partial' }
+    await new Promise<void>((resolve) => {
+      if (options.signal?.aborted) return resolve()
+      options.signal?.addEventListener('abort', () => resolve(), { once: true })
+    })
+  }
+}
+
+describe('agent loop abort', () => {
+  it('returns the partial answer when the turn is aborted', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.register(new AbortableLlm())
+    await ctx.plugin(core, { personaPrefix: 'test', maxStepsPerTurn: 4, firstStepTool: '' })
+    // core 的子插件在下一拍激活；等待 agentLoop 注册完成。
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const agent: core.Agent = {
+      id: 'test-agent' as core.AgentId,
+      session: ctx.sessions.create(),
+      model: undefined,
+      maxStepsPerTurn: 4,
+      preset: 'default',
+      tools: ctx.tools,
+      systemPrompt: ctx.systemPrompt,
+    }
+
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(), 10)
+    const result = await ctx.agentLoop.run(agent, 'hi', { signal: controller.signal })
+
+    expect(result.truncated).toBe(true)
+    const assistant = result.events.find((event) => event.type === 'assistant/message')
+    expect(assistant).toMatchObject({
+      message: { role: 'assistant', content: [{ type: 'text', text: 'partial' }] },
+    })
+  })
+})
+
 describe('agent loop first-step tool', () => {
   it('forces the tool once, then restores auto for the next step', async () => {
     const { ctx, provider, agent } = await setup('web_search', true)

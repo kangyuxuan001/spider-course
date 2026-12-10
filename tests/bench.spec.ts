@@ -10,6 +10,7 @@ import {
   TRACE_FILENAME,
   writeBenchResult,
 } from '../apps/cli/src/bench.ts'
+import { extractImageUrls } from '../apps/cli/src/image.ts'
 import type { SessionEvent } from '../packages/core/src/session.ts'
 
 const events: SessionEvent[] = [
@@ -79,6 +80,12 @@ test('writes a trace and reports only files created or changed by the run', () =
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('extracts Markdown image attachments without duplicates', () => {
+  const prompt =
+    '根据 ![附件 1](https://bench/a.png?ticket=1) 和 ![附件 2](https://bench/a.png?ticket=1) 以及 ![](https://bench/b.jpg)'
+  assert.deepEqual(extractImageUrls(prompt), ['https://bench/a.png?ticket=1', 'https://bench/b.jpg'])
 })
 
 test('renders exactly one JSON object inside the markers', () => {

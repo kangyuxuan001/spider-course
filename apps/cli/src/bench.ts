@@ -14,6 +14,9 @@ import type { SessionEvent } from '@coridis/core'
 /** 轨迹文件名；Runner 只要求扩展名为 `.jsonl`。 */
 export const TRACE_FILENAME = '.hb_trace.jsonl'
 
+/** 单题自限时；Runner 约 3 分钟判超时，提前收尾以保留答案与轨迹。 */
+export const BENCH_DEADLINE_MS = 160_000
+
 export interface BenchOutput {
   readonly path: string
   readonly content: string

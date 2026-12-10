@@ -68,6 +68,8 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 
 - 模型请求走 `<baseurl>/chat/completions`，凭据只从本题参数读取，不写入 `DEEPSEEK_API_KEY`，因此 web provider 不会把它发到其他域名；凭据也不进入 stdout 与轨迹。
 - 配置仍按仓库根的 `agent.cordis.yml` 加载，但工作目录保持为 Runner 启动 `dsh` 时的目录；预设里的 `root: .` 因此指向本题临时目录。
+- prompt 里的 Markdown 图片附件（`![...](url)`）会下载为图片输入，最多 3 张、单张 4 MB；下载失败时保留原链接，不中断本题。
+- 单题自限时 160 秒：到点中止本轮，保留已收到的文本和轨迹并正常输出，避免被 Runner 判为超时。
 - stdout 只输出一对 `<hb_result>` / `</hb_result>` 标记，标记内是一个 JSON 对象：`answer`、`outputs`、`trace`。`outputs` 只列出本次运行新增或修改的文件，Runner 预置的附件不会混入。
 - 轨迹写到工作目录的 `.hb_trace.jsonl`，每行一个 `seq` / `turn` / `time` / `role` 记录；工具调用合并 `tool/call` 与 `tool/result`，`arguments` 尽量还原为 JSON 对象。
 - `trace` 是本机绝对路径。没有产物时 `outputs` 为 `[]`。

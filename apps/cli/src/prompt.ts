@@ -26,6 +26,8 @@ export interface RunPromptOptions {
   readonly images?: readonly ImagePart[]
   /** 为 false 时不打印回答；Harness Bench 自己输出 `<hb_result>`。 */
   readonly print?: boolean
+  /** 超过该毫秒数后中止本轮，保留已产生的事件。 */
+  readonly deadlineMs?: number
 }
 
 export async function runPrompt(
@@ -40,6 +42,9 @@ export async function runPrompt(
     process.exitCode = 130
     controller.abort()
   }
+  const deadline = options.deadlineMs && options.deadlineMs > 0
+    ? setTimeout(() => controller.abort(), options.deadlineMs)
+    : undefined
   process.on('SIGINT', onSigint)
   try {
     const result = await ctx.agentLoop.run(agent, prompt, {
@@ -52,6 +57,7 @@ export async function runPrompt(
     if (controller.signal.aborted) return undefined
     throw error
   } finally {
+    if (deadline) clearTimeout(deadline)
     process.off('SIGINT', onSigint)
   }
 }

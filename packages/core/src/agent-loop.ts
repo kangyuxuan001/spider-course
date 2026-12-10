@@ -111,6 +111,10 @@ export class AgentLoop extends Service {
 
     try {
       while (steps < maxSteps) {
+        if (signal.aborted) {
+          truncated = true
+          break
+        }
         steps += 1
         const stepId = randomUUID()
         append({ type: 'step/start', stepId })
@@ -124,23 +128,40 @@ export class AgentLoop extends Service {
           ? this.firstStepTool
           : undefined
 
-        for await (const chunk of this.ctx.llm.stream({
-          ...(agent.model ? { model: agent.model } : {}),
-          system: assembly.text,
-          messages,
-          tools: assembly.tools,
-          ...(forcedTool ? { toolChoice: { name: forcedTool } } : {}),
-          signal,
-        })) {
-          if (chunk.type === 'text-delta') {
-            assistantText += chunk.text
-          } else if (chunk.type === 'tool-call-delta') {
-            const call = calls.get(chunk.index) ?? { callId: '', name: '', arguments: '' }
-            if (chunk.callId) call.callId = chunk.callId
-            if (chunk.name) call.name = chunk.name
-            if (chunk.argumentsDelta) call.arguments += chunk.argumentsDelta
-            calls.set(chunk.index, call)
+        try {
+          for await (const chunk of this.ctx.llm.stream({
+            ...(agent.model ? { model: agent.model } : {}),
+            system: assembly.text,
+            messages,
+            tools: assembly.tools,
+            ...(forcedTool ? { toolChoice: { name: forcedTool } } : {}),
+            signal,
+          })) {
+            if (chunk.type === 'text-delta') {
+              assistantText += chunk.text
+            } else if (chunk.type === 'tool-call-delta') {
+              const call = calls.get(chunk.index) ?? { callId: '', name: '', arguments: '' }
+              if (chunk.callId) call.callId = chunk.callId
+              if (chunk.name) call.name = chunk.name
+              if (chunk.argumentsDelta) call.arguments += chunk.argumentsDelta
+              calls.set(chunk.index, call)
+            }
           }
+        } catch (error) {
+          if (!signal.aborted) throw error
+        }
+
+        if (signal.aborted) {
+          // 截止时间或 SIGINT：保留已收到的文本，不再执行不完整的工具调用。
+          append({
+            type: 'assistant/message',
+            message: {
+              role: 'assistant',
+              content: assistantText ? [{ type: 'text', text: assistantText }] : [],
+            },
+          })
+          truncated = true
+          break
         }
 
         const content: ContentBlock[] = []
@@ -197,6 +218,9 @@ export class AgentLoop extends Service {
         append({ type: 'step/end', stepId })
       }
       if (pendingWork) truncated = true
+    } catch (error) {
+      if (!signal.aborted) throw error
+      truncated = true
     } finally {
       append({ type: 'turn/end', turnId })
       const result: TurnResult = { turnId, steps, events, truncated }
