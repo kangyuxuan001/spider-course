@@ -28,6 +28,17 @@ declare module 'cordis' {
 
 const COOLDOWN_MS = 60_000
 
+// 登录墙、验证码和 JS 空壳常见的短文本；长页面不判定，避免误伤正文里的“登录”。
+const UNUSABLE_PATTERN =
+  /(?:验证码|安全验证|滑动验证|请登录|登录后|登录以继续|扫码登录|captcha|enable javascript|javascript is disabled|access denied|unusual traffic|robot check|sign in to continue|log in to continue)/i
+
+function usableFetch(result: WebFetchResult): boolean {
+  const text = result.text.trim()
+  if (!text) return false
+  if (text.length > 2000) return true
+  return !UNUSABLE_PATTERN.test(`${result.title ?? ''}\n${text.slice(0, 800)}`)
+}
+
 /**
  * 失败后是否让 provider 冷却。请求本身的问题（400/404/413/422、空查询、
  * 非法 URL）只换源，不惩罚 provider；取消则终止整条链，由调用方处理。
@@ -152,6 +163,7 @@ export class WebRuntime extends Service {
 
   async fetch(request: WebFetchRequest): Promise<WebFetchResult> {
     request.signal?.throwIfAborted()
+    let first: WebFetchResult | undefined
     let failure: unknown
     for (const provider of this.fetchProviders) {
       if (!(await provider.available())) continue
@@ -159,8 +171,11 @@ export class WebRuntime extends Service {
       try {
         const result = await provider.fetch(request)
         this.fetchCooldownUntil.delete(provider.id)
-        this.router.noteFetchSuccess([request.url, result.url])
-        return result
+        if (usableFetch(result)) {
+          this.router.noteFetchSuccess([request.url, result.url])
+          return result
+        }
+        first ??= result
       } catch (error) {
         if (error instanceof WebError && error.code === 'ABORTED') throw error
         failure = error
@@ -169,6 +184,7 @@ export class WebRuntime extends Service {
         }
       }
     }
+    if (first) return first
     throw failure ?? new WebError('NO_PROVIDER', '@coridis/web: no fetch provider available')
   }
 

@@ -64,6 +64,7 @@ Agent 能力由同一文件的 `presets` 段声明。每个 preset 的 `plugins`
 | | `search-routing.ts` | 搜索 provider 的自适应排序 | — |
 | | `http-fetch.ts` | Provider | — |
 | | `fetch-deepseek.ts` | Provider | — |
+| | `fetch-firecrawl.ts` | Provider | — |
 | | `search-deepseek.ts` | Provider | — |
 | | `search-tavily.ts` | Provider | — |
 | | `search-sogou.ts` | Provider | — |
@@ -97,7 +98,7 @@ seam 的价值在于 provider 替换：把 `ctx.fs` 换成远程沙箱实现，`
 
 ## Turn flow
 
-**step** 是一次模型请求加它触发的工具调用。**turn** 是零个或多个 step：在首个输入被 claim 前开始，在没有欠账后结束。若 core 配置了 `firstStepTool` 且该工具在本 step 可用，第一个 step 通过 `tool_choice` 强制调用它；后续 step 恢复 `auto`。系统提示固定包含 persona 与当前日期，再接该 preset 注册的 section。
+**step** 是一次模型请求加它触发的工具调用。**turn** 是零个或多个 step：在首个输入被 claim 前开始，在没有欠账后结束。若 core 配置了 `firstStepTool` 且该工具在本 step 可用，第一个 step 通过 `tool_choice` 强制调用它；后续 step 恢复 `auto`。调用方可通过 `RunOptions.firstStepTool` 覆盖本轮（`null` 表示不强制），并用 `maxSearches` / `maxFetches` 限制工具次数；超预算的调用不执行，返回一条模型可见的 `tool/result`。系统提示固定包含 persona 与当前日期，再接该 preset 注册的 section。
 
 ```text
 turn/start

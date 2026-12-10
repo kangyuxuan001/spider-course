@@ -14,6 +14,7 @@ import z from 'schemastery'
 import { WebRuntime } from './web.ts'
 import * as httpFetch from './http-fetch.ts'
 import * as fetchDeepseek from './fetch-deepseek.ts'
+import * as firecrawlFetch from './fetch-firecrawl.ts'
 import * as sogou from './search-sogou.ts'
 import * as duckduckgo from './search-duckduckgo.ts'
 import * as deepseek from './search-deepseek.ts'
@@ -21,6 +22,7 @@ import * as tavily from './search-tavily.ts'
 import * as webTools from './tools.ts'
 import type { HttpFetchConfig } from './http-fetch.ts'
 import type { DeepSeekFetchConfig } from './fetch-deepseek.ts'
+import type { FirecrawlFetchConfig } from './fetch-firecrawl.ts'
 import type { SogouConfig } from './search-sogou.ts'
 import type { DuckDuckGoConfig } from './search-duckduckgo.ts'
 import type { DeepSeekSearchConfig } from './search-deepseek.ts'
@@ -49,6 +51,12 @@ export interface Config {
     apiKeyEnv: string
     baseUrl: string
     searchDepth: TavilySearchDepth
+  }
+  /** 只在 `firecrawl` 列入抓取链时使用。 */
+  firecrawl: {
+    apiKeyEnv: string
+    baseUrl: string
+    timeoutMs: number
   }
   /** 搜索 provider 的顺序策略；`fixed` 完全按配置链。 */
   searchRouting: {
@@ -85,6 +93,17 @@ export const Config: z<Config> = z.object({
       apiKeyEnv: 'TAVILY_API_KEY',
       baseUrl: 'https://api.tavily.com',
       searchDepth: 'basic',
+    }),
+  firecrawl: z
+    .object({
+      apiKeyEnv: z.string().default('FIRECRAWL_API_KEY'),
+      baseUrl: z.string().default('https://api.firecrawl.dev'),
+      timeoutMs: z.natural().default(60_000),
+    })
+    .default({
+      apiKeyEnv: 'FIRECRAWL_API_KEY',
+      baseUrl: 'https://api.firecrawl.dev',
+      timeoutMs: 60_000,
     }),
   searchRouting: z
     .object({
@@ -141,6 +160,14 @@ const fetchProviderFactories: Record<string, ProviderFactory> = {
       timeoutMs: config.timeoutMs,
       maxBytes: config.maxBytes,
     } satisfies DeepSeekFetchConfig)
+  },
+  firecrawl(ctx, config) {
+    ctx.plugin(firecrawlFetch, {
+      apiKeyEnv: config.firecrawl.apiKeyEnv,
+      baseUrl: config.firecrawl.baseUrl,
+      timeoutMs: config.firecrawl.timeoutMs,
+      maxBytes: config.maxBytes,
+    } satisfies FirecrawlFetchConfig)
   },
   http(ctx, config) {
     ctx.plugin(httpFetch, {
@@ -200,6 +227,8 @@ export { HttpFetchProvider } from './http-fetch.ts'
 export type { HttpFetchConfig } from './http-fetch.ts'
 export { DeepSeekFetchProvider } from './fetch-deepseek.ts'
 export type { DeepSeekFetchConfig } from './fetch-deepseek.ts'
+export { FirecrawlFetchProvider } from './fetch-firecrawl.ts'
+export type { FirecrawlFetchConfig } from './fetch-firecrawl.ts'
 export { SogouSearchProvider } from './search-sogou.ts'
 export type { SogouConfig } from './search-sogou.ts'
 export { DuckDuckGoSearchProvider } from './search-duckduckgo.ts'

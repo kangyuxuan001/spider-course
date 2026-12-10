@@ -21,6 +21,12 @@ export interface RunOptions {
   readonly maxSteps?: number
   /** 附加到本轮用户消息的图片。 */
   readonly images?: readonly ImagePart[]
+  /** 覆盖本轮第一步强制的工具；`null` 表示不强制。 */
+  readonly firstStepTool?: string | null
+  /** 本轮 `web_search` 调用上限；undefined 不限制。 */
+  readonly maxSearches?: number
+  /** 本轮 `web_fetch` 调用上限；undefined 不限制。 */
+  readonly maxFetches?: number
 }
 
 export interface TurnResult {
@@ -91,8 +97,12 @@ export class AgentLoop extends Service {
     const signal = options.signal ?? new AbortController().signal
     const turnId = randomUUID()
     const maxSteps = options.maxSteps ?? agent.maxStepsPerTurn ?? this.maxStepsPerTurn
+    const firstStepTool =
+      options.firstStepTool === undefined ? this.firstStepTool : (options.firstStepTool ?? undefined)
     const events: SessionEvent[] = []
     let steps = 0
+    let searches = 0
+    let fetches = 0
     let truncated = maxSteps <= 0
     let pendingWork = false
 
@@ -123,9 +133,9 @@ export class AgentLoop extends Service {
         const messages = this.ctx.sessions.deriveMessages(session)
         const calls = new Map<number, PendingToolCall>()
         let assistantText = ''
-        const forcedTool = steps === 1 && this.firstStepTool
-          && assembly.tools.some((tool) => tool.name === this.firstStepTool)
-          ? this.firstStepTool
+        const forcedTool = steps === 1 && firstStepTool
+          && assembly.tools.some((tool) => tool.name === firstStepTool)
+          ? firstStepTool
           : undefined
 
         try {
@@ -191,20 +201,34 @@ export class AgentLoop extends Service {
 
         for (const call of toolCalls) {
           let result: ToolResult
-          try {
-            let args: unknown
-            try {
-              args = call.arguments ? JSON.parse(call.arguments) : {}
-            } catch {
-              throw new Error(`invalid JSON arguments for tool '${call.name}'`)
+          const limit = call.name === 'web_search'
+            ? options.maxSearches
+            : call.name === 'web_fetch'
+              ? options.maxFetches
+              : undefined
+          const used = call.name === 'web_search' ? searches : call.name === 'web_fetch' ? fetches : 0
+          if (limit !== undefined && used >= limit) {
+            result = {
+              content: `本轮 ${call.name} 已达到上限（${limit} 次）；请基于已有信息回答，不要继续调用。`,
             }
-            result = await agent.tools.execute(call.name, args, {
-              signal,
-              callId: call.callId,
-              agent,
-            })
-          } catch (error) {
-            result = { content: error instanceof Error ? error.message : String(error), isError: true }
+          } else {
+            if (call.name === 'web_search') searches += 1
+            else if (call.name === 'web_fetch') fetches += 1
+            try {
+              let args: unknown
+              try {
+                args = call.arguments ? JSON.parse(call.arguments) : {}
+              } catch {
+                throw new Error(`invalid JSON arguments for tool '${call.name}'`)
+              }
+              result = await agent.tools.execute(call.name, args, {
+                signal,
+                callId: call.callId,
+                agent,
+              })
+            } catch (error) {
+              result = { content: error instanceof Error ? error.message : String(error), isError: true }
+            }
           }
           append({
             type: 'tool/result',

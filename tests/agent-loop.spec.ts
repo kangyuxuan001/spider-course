@@ -67,6 +67,28 @@ async function setup(firstStepTool: string, registerSearch: boolean) {
   return { ctx, provider, agent }
 }
 
+class BudgetLlm implements LlmProvider {
+  readonly id = 'budget'
+  calls = 0
+
+  async *stream(): AsyncGenerator<StreamChunk> {
+    this.calls += 1
+    if (this.calls <= 2) {
+      yield {
+        type: 'tool-call-delta',
+        index: 0,
+        callId: `call-${this.calls}`,
+        name: 'web_search',
+        argumentsDelta: '{"query":"x"}',
+      }
+      yield { type: 'done', finishReason: 'tool-calls' }
+      return
+    }
+    yield { type: 'text-delta', text: 'answer' }
+    yield { type: 'done', finishReason: 'stop' }
+  }
+}
+
 class AbortableLlm implements LlmProvider {
   readonly id = 'abortable'
 
@@ -107,6 +129,62 @@ describe('agent loop abort', () => {
     expect(assistant).toMatchObject({
       message: { role: 'assistant', content: [{ type: 'text', text: 'partial' }] },
     })
+  })
+})
+
+describe('agent loop per-turn policy', () => {
+  it('lets the caller disable the configured first-step tool', async () => {
+    const { ctx, provider, agent } = await setup('web_search', true)
+    const result = await ctx.agentLoop.run(agent, 'hi', { firstStepTool: null })
+
+    expect(provider.requests).toHaveLength(1)
+    expect(provider.requests[0]!.toolChoice).toBeUndefined()
+    expect(result.steps).toBe(1)
+  })
+
+  it('blocks tool calls beyond the per-turn budget', async () => {
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    ctx.llm.register(new BudgetLlm())
+    await ctx.plugin(core, { personaPrefix: 'test', maxStepsPerTurn: 5, firstStepTool: '' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    let executions = 0
+    ctx.tools.register({
+      name: 'web_search',
+      description: 'search',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string' } },
+        required: ['query'],
+        additionalProperties: false,
+      },
+      async execute() {
+        executions += 1
+        return 'ok'
+      },
+      output: { render: (value: string) => value },
+    })
+
+    const agent: core.Agent = {
+      id: 'test-agent' as core.AgentId,
+      session: ctx.sessions.create(),
+      model: undefined,
+      maxStepsPerTurn: 5,
+      preset: 'default',
+      tools: ctx.tools,
+      systemPrompt: ctx.systemPrompt,
+    }
+
+    const result = await ctx.agentLoop.run(agent, 'q', {
+      firstStepTool: null,
+      maxSearches: 1,
+    })
+
+    expect(executions).toBe(1)
+    const results = result.events.filter((event) => event.type === 'tool/result')
+    expect(results).toHaveLength(2)
+    expect(results[1]!).toMatchObject({ content: expect.stringContaining('上限') })
   })
 })
 

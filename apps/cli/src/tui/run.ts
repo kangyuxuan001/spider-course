@@ -7,6 +7,7 @@ import type { Agent, SessionEvent, SessionEventInput, TurnResult } from '@coridi
 import type { ImagePart, StreamChunk } from '@coridis/llm'
 import type { Context } from 'cordis'
 import { loadImage } from '../image.ts'
+import { planTurn } from '../policy.ts'
 import { renderAvatar } from './avatar.ts'
 import { avatarImageSequence, supportsInlineImages } from './avatar-image.ts'
 import { sanitize, wrap } from './format.ts'
@@ -776,7 +777,11 @@ class Tui {
     this.controller = new AbortController()
     this.redrawFooter()
     try {
-      await this.ctx.agentLoop.run(this.agent, prompt, { signal: this.controller.signal, images })
+      await this.ctx.agentLoop.run(this.agent, prompt, {
+        signal: this.controller.signal,
+        images,
+        ...planTurn(prompt, images.length),
+      })
     } catch (error) {
       if (this.controller?.signal.aborted) {
         this.appendNotice('已中断，未完成的回复未写入会话')

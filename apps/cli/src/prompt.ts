@@ -28,6 +28,11 @@ export interface RunPromptOptions {
   readonly print?: boolean
   /** 超过该毫秒数后中止本轮，保留已产生的事件。 */
   readonly deadlineMs?: number
+  /** 覆盖本轮第一步强制的工具；`null` 表示不强制。 */
+  readonly firstStepTool?: string | null
+  /** 本轮搜索/抓取预算。 */
+  readonly maxSearches?: number
+  readonly maxFetches?: number
 }
 
 export async function runPrompt(
@@ -50,6 +55,9 @@ export async function runPrompt(
     const result = await ctx.agentLoop.run(agent, prompt, {
       signal: controller.signal,
       images: options.images ?? [],
+      ...(options.firstStepTool !== undefined ? { firstStepTool: options.firstStepTool } : {}),
+      ...(options.maxSearches !== undefined ? { maxSearches: options.maxSearches } : {}),
+      ...(options.maxFetches !== undefined ? { maxFetches: options.maxFetches } : {}),
     })
     if (options.print !== false) printReply(result)
     return result

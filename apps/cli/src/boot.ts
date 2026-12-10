@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG_PATH, UsageError, type CliOptions } from './args.ts'
 import { BENCH_DEADLINE_MS, renderBenchResult, snapshotWorkspace, writeBenchResult } from './bench.ts'
 import { loadConfig, readPath, type LoadedConfig } from './config.ts'
 import { extractImageUrls, loadImage, loadImageUrl } from './image.ts'
+import { planTurn } from './policy.ts'
 import { runPrompt } from './prompt.ts'
 import { SessionLog } from './session-log.ts'
 import { SourceLoader } from './source-loader.ts'
@@ -71,6 +72,7 @@ export async function boot(options: CliOptions): Promise<void> {
       : []
     const agent = ctx.agents.create({ session: ctx.sessions.create(), ...preset })
     const result = await runPrompt(ctx, agent, options.prompt, {
+      ...planTurn(options.prompt, options.images.length),
       images: [...options.images.map(loadImage), ...attachments],
       print: !options.bench,
       ...(options.bench ? { deadlineMs: BENCH_DEADLINE_MS } : {}),

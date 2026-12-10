@@ -5,6 +5,8 @@
 >
 > 后续（2026-12-03）：`date` 进入工具结果，系统提示注入当前日期，避免模型用旧知识覆盖实时结果。
 >
+> 后续（2026-12-10）：Firecrawl v2 Scrape 作为可选抓取 provider（`fetch-firecrawl.ts`），需要 `FIRECRAWL_API_KEY`；默认排在 HTTP 之前，用于 JS 页面。
+>
 > 已确认：不设隐式默认 provider；使用显式 provider 链，当前 provider 不可用时自动切换到下一个。
 >
 > 参考：[DeepSeek 网页搜索与抓取](https://api-docs.deepseek.com/zh-cn/guides/search)、[architecture.md](architecture.md)、[`@coridis/web`](../packages/web/README.md)。

@@ -58,6 +58,19 @@ dsh --baseurl http://127.0.0.1/v1 --key "$KEY" prompt "…"   # Harness Bench
 
 不进入 raw mode、不写 ANSI。成功时 stdout 只有最终 assistant 文本并以 `\n` 结尾，错误写 stderr；第一次 `SIGINT` 中止当前 turn，清理后以 130 退出。
 
+## 每轮工具策略
+
+`prompt` 与 TUI 每次 turn 都会先跑一遍 [policy.ts](src/policy.ts)，按问题类型覆盖第一步工具和本轮的搜索/抓取预算：
+
+| 问题类型 | 第一步 | 搜索上限 | 抓取上限 |
+|---|---|---|---|
+| 带附件/图片 | 不强制 | 2 | 3 |
+| 含时效词（最新/今天/政策/分数线…） | 强制 `web_search` | 3 | 5 |
+| 含 URL | 不强制 | 1 | 3 |
+| 其他 | 不强制 | 3 | 4 |
+
+超预算的工具调用不会执行，而是返回一条模型可见的 `tool/result`，提示它基于已有信息回答。配置里的 `firstStepTool` 只作为没有每轮策略时的兜底。
+
 ## Harness Bench
 
 `--baseurl` 与 `--key` 同时出现时进入 bench 模式，接受 Runner 的固定调用形状：

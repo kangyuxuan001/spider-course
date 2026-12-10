@@ -12,7 +12,7 @@ plugins:
     config:
       personaPrefix: 'You are 小吴, a helpful software engineer assistant.'
       maxStepsPerTurn: 32
-      # 每轮第一个 step 强制先搜索；之后由模型决定是否 web_fetch。
+      # 没有每轮策略时的兜底；CLI 会按问题类型覆盖（附件题不强制搜索）。
       firstStepTool: web_search
 
   - id: llm
@@ -78,10 +78,15 @@ presets:
             mode: adaptive
           fetchProviders:
             - deepseek
+            - firecrawl
             - http
           deepseek:
             apiKeyEnv: DEEPSEEK_API_KEY
             baseUrl: https://api.deepseek.com
+          firecrawl:
+            apiKeyEnv: FIRECRAWL_API_KEY
+            baseUrl: https://api.firecrawl.dev
+            timeoutMs: 60000
           tavily:
             apiKeyEnv: TAVILY_API_KEY
             baseUrl: https://api.tavily.com

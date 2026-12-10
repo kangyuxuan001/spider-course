@@ -14,7 +14,7 @@
 |---|---|---|---|
 | `read` | `ctx.fs` | 本地文件系统 | `@coridis/fs` |
 | `web_search` | `ctx.web` | DeepSeek / Tavily Search（有 key 时）；搜狗 / DuckDuckGo 回退；自适应排序 | `@coridis/web` |
-| `web_fetch` | `ctx.web` | DeepSeek Fetch（有 key 时）；HTTP 抓取回退 | `@coridis/web` |
+| `web_fetch` | `ctx.web` | DeepSeek Fetch（有 key 时）；Firecrawl（有 key 时）；HTTP 抓取回退 | `@coridis/web` |
 
 ## 设计原则
 
@@ -75,7 +75,7 @@
 | | `local.ts` | provider |
 | | `read.ts` | 工具 `read` |
 | `@coridis/web` | `web.ts` | `ctx.web` |
-| | `http-fetch.ts` / `fetch-deepseek.ts` / `search-deepseek.ts` / `search-tavily.ts` / `search-sogou.ts` / `search-duckduckgo.ts` | provider |
+| | `http-fetch.ts` / `fetch-deepseek.ts` / `fetch-firecrawl.ts` / `search-deepseek.ts` / `search-tavily.ts` / `search-sogou.ts` / `search-duckduckgo.ts` | provider |
 | | `search-routing.ts` | 搜索顺序的运行时评分 |
 | | `tools.ts` | 工具 `web_search` / `web_fetch` |
 | `@coridis/preset` | `index.ts` | `ctx.presets` |
