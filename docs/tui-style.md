@@ -30,7 +30,7 @@
 
 ### 解析规则
 
-- `--config <path>`、`--model <id>`、`--dump-config` 只能出现在子命令之前。
+- `--config <path>`、`--model <id>`、`--fresh`、`--dump-config` 只能出现在子命令之前。
 - 首个非选项参数必须是 `prompt`；它之后的参数不再解析选项，按原样以单个空格连接成任务文本。
 - 裸调用携带位置参数是用法错误，提示把任务改写为 `dsh prompt "…"`。
 - `dsh prompt` 缺少文本是用法错误，提示 `dsh prompt "…"`。

@@ -114,6 +114,7 @@ pnpm dsh                        # 同上
 pnpm dsh prompt "总结…"         # 一次性任务，stdout 只输出回答
 pnpm dsh --image ./a.png prompt "描述这张图"  # 附带图片（需视觉模型）
 pnpm dsh --preset minimal       # 选择 agent.cordis.yml 中的组合
+pnpm dsh --fresh prompt "…"     # 每轮强制先搜索，适合实时资料
 dsh --baseurl <url> --key <key> prompt "…"  # Harness Bench 每题调用形状
 pnpm test                       # vitest
 pnpm lint                       # oxlint

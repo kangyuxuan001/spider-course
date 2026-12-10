@@ -87,6 +87,7 @@ class Tui {
     private readonly model: string,
     private readonly log: SessionLog,
     private sessionId: string,
+    private readonly fresh = false,
   ) {
     this.agent = agent
   }
@@ -780,7 +781,7 @@ class Tui {
       await this.ctx.agentLoop.run(this.agent, prompt, {
         signal: this.controller.signal,
         images,
-        ...planTurn(prompt, images.length),
+        ...planTurn(prompt, images.length, this.fresh ? 'always' : 'auto'),
       })
     } catch (error) {
       if (this.controller?.signal.aborted) {
@@ -837,6 +838,7 @@ export async function runTui(
   model: string,
   log: SessionLog,
   sessionId: string,
+  fresh = false,
 ): Promise<void> {
-  await new Tui(ctx, agent, model, log, sessionId).run()
+  await new Tui(ctx, agent, model, log, sessionId, fresh).run()
 }

@@ -133,6 +133,12 @@ describe('agent loop abort', () => {
 })
 
 describe('agent loop per-turn policy', () => {
+  it('tells the model to search before answering factual questions', async () => {
+    const { ctx, agent } = await setup('', false)
+    const assembly = await ctx.systemPrompt.assemble({ agent })
+    expect(assembly.text).toContain('search the web before answering')
+  })
+
   it('lets the caller disable the configured first-step tool', async () => {
     const { ctx, provider, agent } = await setup('web_search', true)
     const result = await ctx.agentLoop.run(agent, 'hi', { firstStepTool: null })

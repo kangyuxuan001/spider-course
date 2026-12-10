@@ -22,6 +22,8 @@ interface CommonOptions {
   readonly images: readonly string[]
   /** 打印组合后的插件行后退出。 */
   readonly dumpConfig: boolean
+  /** 每轮强制先搜索，适合查实时资料。 */
+  readonly fresh?: boolean
   /** 出现 `--baseurl` 与 `--key` 时进入 Harness Bench 模式。 */
   readonly bench?: BenchEndpoint
 }
@@ -47,6 +49,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
   let key: string | undefined
   const images: string[] = []
   let dumpConfig = false
+  let fresh = false
   let index = 0
 
   for (; index < argv.length; index += 1) {
@@ -78,6 +81,8 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       images.push(arg.slice('--image='.length))
     } else if (arg === '--dump-config') {
       dumpConfig = true
+    } else if (arg === '--fresh') {
+      fresh = true
     } else if (arg === '--baseurl') {
       const value = argv[++index]
       if (!value) throw new UsageError('--baseurl requires a URL')
@@ -108,6 +113,7 @@ export function parseArgs(argv: readonly string[]): CliOptions {
     ...(model ? { model } : {}),
     ...(preset ? { preset } : {}),
     ...(bench ? { bench } : {}),
+    ...(fresh ? { fresh } : {}),
     configPath,
     images,
     dumpConfig,

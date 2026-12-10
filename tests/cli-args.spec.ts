@@ -72,3 +72,15 @@ test('dump-config works in both modes', () => {
   assert.equal(parseArgs(['--dump-config']).dumpConfig, true)
   assert.equal(parseArgs(['--dump-config', 'prompt', 'hi']).dumpConfig, true)
 })
+
+test('parses --fresh in both modes', () => {
+  assert.equal(parseArgs(['--fresh']).fresh, true)
+  assert.deepEqual(parseArgs(['--fresh', 'prompt', 'hi']), {
+    mode: 'prompt',
+    prompt: 'hi',
+    configPath: 'agent.cordis.yml',
+    images: [],
+    dumpConfig: false,
+    fresh: true,
+  })
+})

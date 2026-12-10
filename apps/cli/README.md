@@ -19,11 +19,13 @@ pnpm dsh --model deepseek-reasoner prompt "解释 packages/core/src/tools.ts"
 pnpm dsh --preset minimal prompt "读一下 README"
 pnpm dsh --image ./screenshot.png prompt "描述这张图"
 pnpm dsh --config ./my.yml prompt "换个组合跑"
+pnpm dsh --fresh prompt "查一下巴菲特午餐办过几次"
+pnpm dsh --fresh                       # 交互模式，每轮都先搜索
 pnpm dsh --dump-config
 dsh --baseurl http://127.0.0.1/v1 --key "$KEY" prompt "…"   # Harness Bench
 ```
 
-`--config`、`--model`、`--preset`、`--image`、`--dump-config`、`--baseurl`、`--key` 只能放在 `prompt` 之前；`prompt` 之后的参数不再解析选项，按原样以单个空格连接成任务文本。裸调用携带位置参数是用法错误。`--image` 可重复，只用于 `prompt`；交互模式用 `/image`。
+`--config`、`--model`、`--preset`、`--image`、`--fresh`、`--dump-config`、`--baseurl`、`--key` 只能放在 `prompt` 之前；`prompt` 之后的参数不再解析选项，按原样以单个空格连接成任务文本。裸调用携带位置参数是用法错误。`--image` 可重复，只用于 `prompt`；交互模式用 `/image`。
 
 `--preset` 选择 [agent.cordis.yml](../../agent.cordis.yml) 的 `presets` 段；缺省使用文件中的 `default`。TUI 中 `/new`、`/resume` 创建的 agent 都会保留当前 preset。
 
@@ -69,6 +71,8 @@ dsh --baseurl http://127.0.0.1/v1 --key "$KEY" prompt "…"   # Harness Bench
 | 含 URL | 不强制 | 1 | 3 |
 | 其他 | 不强制 | 3 | 4 |
 
+`--fresh` 强制进入 `always` 模式：每轮第一步都调用 `web_search`，搜索上限 4、抓取上限 6，适合查实时资料。不加 `--fresh` 时用 `auto`，按上表判断。
+
 超预算的工具调用不会执行，而是返回一条模型可见的 `tool/result`，提示它基于已有信息回答。配置里的 `firstStepTool` 只作为没有每轮策略时的兜底。
 
 ## Harness Bench
@@ -96,4 +100,4 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 
 ## 实现状态
 
-可用。支持交互式 TUI、一次性任务、`--model` 覆盖、图片输入（`--image` / `/image`）、`--config` 与 `--dump-config`，以及 Harness Bench 的 `--baseurl` / `--key` 调用形状与 `<hb_result>` 输出。每个交互会话保存为工作区 `.cordis/sessions/<id>.jsonl`，每次启动新建会话，可用 `/new` 新开、`/resume` 切换历史。启动时会先在备用屏幕播放约 1.3 秒的头像浮动动画；聊天头像在支持内嵌图片的终端会叠加真实 PNG，VS Code 需开启 `terminal.integrated.enableImages` 与 GPU 加速，否则回退为字符画。一次性任务不读写这些文件。
+可用。支持交互式 TUI、一次性任务、`--model` 覆盖、图片输入（`--image` / `/image`）、`--fresh` 实时搜索模式、`--config` 与 `--dump-config`，以及 Harness Bench 的 `--baseurl` / `--key` 调用形状与 `<hb_result>` 输出。每个交互会话保存为工作区 `.cordis/sessions/<id>.jsonl`，每次启动新建会话，可用 `/new` 新开、`/resume` 切换历史。启动时会先在备用屏幕播放约 1.3 秒的头像浮动动画；聊天头像在支持内嵌图片的终端会叠加真实 PNG，VS Code 需开启 `terminal.integrated.enableImages` 与 GPU 加速，否则回退为字符画。一次性任务不读写这些文件。

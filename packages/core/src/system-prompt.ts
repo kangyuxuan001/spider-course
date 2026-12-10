@@ -117,6 +117,11 @@ export class SystemPrompt extends Service {
         order: -1_000_000,
         text: `Current date: ${today} (${zone}). Your training data may be older; when live tool results conflict with your memory, trust the tool results and their dates.`,
       },
+      {
+        name: 'live-search',
+        order: -999_999,
+        text: 'When web_search is available: for questions about specific facts, counts, people, events, dates, prices, policies, or current status, search the web before answering; do not rely on training memory. Cite sources and their dates when available. If live sources are unavailable, state what is unknown.',
+      },
       ...chosen,
     ]
 

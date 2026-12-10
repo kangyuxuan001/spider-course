@@ -72,7 +72,7 @@ export async function boot(options: CliOptions): Promise<void> {
       : []
     const agent = ctx.agents.create({ session: ctx.sessions.create(), ...preset })
     const result = await runPrompt(ctx, agent, options.prompt, {
-      ...planTurn(options.prompt, options.images.length),
+      ...planTurn(options.prompt, options.images.length, options.fresh ? 'always' : 'auto'),
       images: [...options.images.map(loadImage), ...attachments],
       print: !options.bench,
       ...(options.bench ? { deadlineMs: BENCH_DEADLINE_MS } : {}),
@@ -89,5 +89,5 @@ export async function boot(options: CliOptions): Promise<void> {
   const session = ctx.sessions.create()
   log.track(session, sessionId)
   const agent = ctx.agents.create({ session, ...preset })
-  await runTui(ctx, agent, modelLabel(config), log, sessionId)
+  await runTui(ctx, agent, modelLabel(config), log, sessionId, options.fresh === true)
 }
