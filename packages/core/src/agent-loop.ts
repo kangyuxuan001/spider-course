@@ -12,7 +12,7 @@ import type { ImagePart } from '@coridis/llm'
 import { Context, Service } from 'cordis'
 import z from 'schemastery'
 import type { Agent } from './agent.ts'
-import type { ContentBlock, SessionEvent, SessionEventInput } from './session.ts'
+import type { ContentBlock, SessionEvent, SessionEventInput, SessionMessage } from './session.ts'
 import type { ToolResult } from './tools.ts'
 
 export interface RunOptions {
@@ -27,6 +27,8 @@ export interface RunOptions {
   readonly maxSearches?: number
   /** 本轮 `web_fetch` 调用上限；undefined 不限制。 */
   readonly maxFetches?: number
+  /** 到达该毫秒数后不再执行工具，只发一次收尾请求让模型基于已有证据作答。 */
+  readonly softDeadlineMs?: number
 }
 
 export interface TurnResult {
@@ -72,6 +74,22 @@ declare module 'cordis' {
   }
 }
 
+/** 同参调用签名：对象参数按 key 排序，避免键顺序不同导致缓存失效。 */
+function argsKey(args: string): string {
+  try {
+    const value = JSON.parse(args) as unknown
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const sorted = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+        a.localeCompare(b),
+      )
+      return JSON.stringify(Object.fromEntries(sorted))
+    }
+  } catch {
+    // 非法 JSON 交给后面工具执行阶段的报错处理。
+  }
+  return args.trim()
+}
+
 interface PendingToolCall {
   callId: string
   name: string
@@ -100,16 +118,45 @@ export class AgentLoop extends Service {
     const firstStepTool =
       options.firstStepTool === undefined ? this.firstStepTool : (options.firstStepTool ?? undefined)
     const events: SessionEvent[] = []
+    const started = Date.now()
     let steps = 0
     let searches = 0
     let fetches = 0
     let truncated = maxSteps <= 0
     let pendingWork = false
+    const toolCounts = new Map<string, number>()
+    const resultCache = new Map<string, ToolResult>()
 
     const append = (input: SessionEventInput): SessionEvent => {
       const event = this.ctx.sessions.append(session, input)
       events.push(event)
       return event
+    }
+
+    // 收尾请求若模型仍只返回工具调用/空文本，再追加一句纯文本指令重试一次。
+    const finalTextRetry = async (system: string, messages: readonly SessionMessage[]): Promise<string> => {
+      const msgs: SessionMessage[] = [
+        ...messages,
+        {
+          role: 'user',
+          content: [{ type: 'text', text: 'Do not call any tools. Output the final answer as plain text now.' }],
+        },
+      ]
+      let text = ''
+      try {
+        for await (const chunk of this.ctx.llm.stream({
+          ...(agent.model ? { model: agent.model } : {}),
+          system,
+          messages: msgs,
+          tools: [],
+          signal,
+        })) {
+          if (chunk.type === 'text-delta') text += chunk.text
+        }
+      } catch (error) {
+        if (!signal.aborted) throw error
+      }
+      return text
     }
 
     append({ type: 'turn/start', turnId })
@@ -129,21 +176,48 @@ export class AgentLoop extends Service {
         const stepId = randomUUID()
         append({ type: 'step/start', stepId })
 
+        // 软截止时间后只发一次不带工具的收尾请求，避免硬截止时打断在途的 HTTPS 连接。
+        const wrapping =
+          options.softDeadlineMs !== undefined && Date.now() - started >= options.softDeadlineMs
         const assembly = await agent.systemPrompt.assemble({ signal, agent })
         const messages = this.ctx.sessions.deriveMessages(session)
         const calls = new Map<number, PendingToolCall>()
         let assistantText = ''
-        const forcedTool = steps === 1 && firstStepTool
-          && assembly.tools.some((tool) => tool.name === firstStepTool)
+        const hiddenTools: string[] = []
+        const offeredTools = wrapping
+          ? []
+          : assembly.tools.filter((tool) => {
+              const limit = agent.tools.get(tool.name)?.definition.maxCallsPerTurn
+              if (limit === undefined || (toolCounts.get(tool.name) ?? 0) < limit) return true
+              hiddenTools.push(tool.name)
+              return false
+            })
+        const forcedTool = !wrapping && steps === 1 && firstStepTool
+          && offeredTools.some((tool) => tool.name === firstStepTool)
           ? firstStepTool
           : undefined
 
+        const budget = wrapping
+          ? []
+          : offeredTools.flatMap((tool) => {
+              const limit = agent.tools.get(tool.name)?.definition.maxCallsPerTurn
+              if (limit === undefined) return []
+              const left = Math.max(0, limit - (toolCounts.get(tool.name) ?? 0))
+              return [`${tool.name} ${left}/${limit}`]
+            })
+        const limitNote = hiddenTools.length
+          ? `\n\n[limit] 本轮已不能再调用：${hiddenTools.join(', ')}（达到调用上限）。请改用其它可用工具，或基于已返回的结果作答。`
+          : ''
+        const budgetNote = budget.length ? `\n\n[budget] 本轮剩余调用次数：${budget.join('，')}。` : ''
+        const systemText = wrapping
+          ? `${assembly.text}\n\n[deadline] Time is nearly up. Do not call tools; answer now from the evidence already gathered, and state what is still uncertain.`
+          : `${assembly.text}${limitNote}${budgetNote}`
         try {
           for await (const chunk of this.ctx.llm.stream({
             ...(agent.model ? { model: agent.model } : {}),
-            system: assembly.text,
+            system: systemText,
             messages,
-            tools: assembly.tools,
+            tools: offeredTools,
             ...(forcedTool ? { toolChoice: { name: forcedTool } } : {}),
             signal,
           })) {
@@ -174,6 +248,21 @@ export class AgentLoop extends Service {
           break
         }
 
+        if (wrapping) {
+          if (!assistantText.trim() && !signal.aborted) assistantText = await finalTextRetry(systemText, messages)
+          append({
+            type: 'assistant/message',
+            message: {
+              role: 'assistant',
+              content: assistantText ? [{ type: 'text', text: assistantText }] : [],
+            },
+          })
+          append({ type: 'step/end', stepId })
+          truncated = true
+          pendingWork = false
+          break
+        }
+
         const content: ContentBlock[] = []
         if (assistantText) content.push({ type: 'text', text: assistantText })
         const toolCalls = [...calls.entries()]
@@ -194,11 +283,13 @@ export class AgentLoop extends Service {
         }
 
         if (!toolCalls.length) {
-          pendingWork = false
+          // 模型只思考不说话且没有工具调用时，进入收尾再要一次文本答案。
+          pendingWork = assistantText.trim().length === 0
           append({ type: 'step/end', stepId })
           break
         }
 
+        const toolImages: ImagePart[] = []
         for (const call of toolCalls) {
           let result: ToolResult
           const limit = call.name === 'web_search'
@@ -207,11 +298,27 @@ export class AgentLoop extends Service {
               ? options.maxFetches
               : undefined
           const used = call.name === 'web_search' ? searches : call.name === 'web_fetch' ? fetches : 0
+          const signature = `${call.name}\0${argsKey(call.arguments)}`
+          const cached = resultCache.get(signature)
           if (limit !== undefined && used >= limit) {
             result = {
-              content: `本轮 ${call.name} 已达到上限（${limit} 次）；请基于已有信息回答，不要继续调用。`,
+              content: `本轮 ${call.name} 次数已达上限（${limit} 次）；这是单轮预算，不是账户额度。请改用其它可用工具，或基于已有信息回答，或直接说明还缺什么信息。`,
             }
+          } else if (
+            agent.tools.get(call.name)?.definition.maxCallsPerTurn !== undefined &&
+            (toolCounts.get(call.name) ?? 0) >= agent.tools.get(call.name)!.definition.maxCallsPerTurn!
+          ) {
+            const maxCalls = agent.tools.get(call.name)!.definition.maxCallsPerTurn!
+            result = {
+              content: `本轮 ${call.name} 最多调用 ${maxCalls} 次；请改用其它可用工具，或基于已返回的结果作答。`,
+              isError: true,
+            }
+          } else if (cached) {
+            // 同参重复调用直接复用结果：不重复请求、不消耗搜索/抓取预算，但计入工具调用次数上限，避免死循环。
+            toolCounts.set(call.name, (toolCounts.get(call.name) ?? 0) + 1)
+            result = { ...cached, content: `[cached] 相同参数本轮已调用过，复用上次结果。\n${cached.content}` }
           } else {
+            toolCounts.set(call.name, (toolCounts.get(call.name) ?? 0) + 1)
             if (call.name === 'web_search') searches += 1
             else if (call.name === 'web_fetch') fetches += 1
             try {
@@ -229,6 +336,7 @@ export class AgentLoop extends Service {
             } catch (error) {
               result = { content: error instanceof Error ? error.message : String(error), isError: true }
             }
+            if (!result.isError) resultCache.set(signature, result)
           }
           append({
             type: 'tool/result',
@@ -236,10 +344,59 @@ export class AgentLoop extends Service {
             content: result.content,
             isError: result.isError ?? false,
           })
+          if (result.images?.length) toolImages.push(...result.images)
+        }
+
+        // 图片必须在同一步所有 tool 消息之后再追加，否则违反 tool_calls 后紧跟 tool 消息的协议。
+        if (toolImages.length) {
+          append({
+            type: 'user/message',
+            message: {
+              role: 'user',
+              content: [
+                { type: 'text', text: `[${toolImages.length} image(s) returned by tools]` },
+                ...toolImages,
+              ],
+            },
+          })
         }
 
         pendingWork = true
         append({ type: 'step/end', stepId })
+      }
+      if (pendingWork && !signal.aborted) {
+        // 步数用尽：补一次不带工具的收尾请求，避免交出空答案。
+        const stepId = randomUUID()
+        steps += 1
+        append({ type: 'step/start', stepId })
+        const assembly = await agent.systemPrompt.assemble({ signal, agent })
+        const messages = this.ctx.sessions.deriveMessages(session)
+        let assistantText = ''
+        const finalSystem = `${assembly.text}\n\n[final] Do not call tools; answer now with the final answer text from the evidence already gathered, and state what is still uncertain.`
+        try {
+          for await (const chunk of this.ctx.llm.stream({
+            ...(agent.model ? { model: agent.model } : {}),
+            system: finalSystem,
+            messages,
+            tools: [],
+            signal,
+          })) {
+            if (chunk.type === 'text-delta') assistantText += chunk.text
+          }
+        } catch (error) {
+          if (!signal.aborted) throw error
+        }
+        if (!assistantText.trim() && !signal.aborted) assistantText = await finalTextRetry(finalSystem, messages)
+        append({
+          type: 'assistant/message',
+          message: {
+            role: 'assistant',
+            content: assistantText ? [{ type: 'text', text: assistantText }] : [],
+          },
+        })
+        append({ type: 'step/end', stepId })
+        truncated = true
+        pendingWork = false
       }
       if (pendingWork) truncated = true
     } catch (error) {

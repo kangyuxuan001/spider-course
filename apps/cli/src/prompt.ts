@@ -50,6 +50,10 @@ export async function runPrompt(
   const deadline = options.deadlineMs && options.deadlineMs > 0
     ? setTimeout(() => controller.abort(), options.deadlineMs)
     : undefined
+  // 硬截止前留出约 45%（最多 70 秒）收尾：停止调工具，让模型基于已有证据作答。
+  const softDeadlineMs = options.deadlineMs && options.deadlineMs > 0
+    ? options.deadlineMs - Math.min(70_000, options.deadlineMs * 0.45)
+    : undefined
   process.on('SIGINT', onSigint)
   try {
     const result = await ctx.agentLoop.run(agent, prompt, {
@@ -58,6 +62,7 @@ export async function runPrompt(
       ...(options.firstStepTool !== undefined ? { firstStepTool: options.firstStepTool } : {}),
       ...(options.maxSearches !== undefined ? { maxSearches: options.maxSearches } : {}),
       ...(options.maxFetches !== undefined ? { maxFetches: options.maxFetches } : {}),
+      ...(softDeadlineMs !== undefined ? { softDeadlineMs } : {}),
     })
     if (options.print !== false) printReply(result)
     return result

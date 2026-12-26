@@ -17,8 +17,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "lint": "oxlint .",
-    "dsh": "node --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
-    "coridis": "node --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
+    "dsh": "node --use-env-proxy --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
+    "coridis": "node --use-env-proxy --env-file-if-exists=.env --import tsx apps/cli/src/bin.ts",
     "clean": "rm -rf packages/*/lib apps/*/lib *.tsbuildinfo packages/*/*.tsbuildinfo apps/*/*.tsbuildinfo",
     "setup:local": "bash scripts/setup-local.sh"
   },
@@ -26,6 +26,7 @@
     "@types/node": "^22.20.1",
     "cordis": "4.0.0-rc.12",
     "oxlint": "1.81.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.13",
     "typescript": "^6.0.3",
     "vitest": "^4.1.11"

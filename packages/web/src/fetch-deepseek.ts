@@ -32,7 +32,7 @@ export const DeepSeekFetchConfig: z<DeepSeekFetchConfig> = z.object({
   apiKeyEnv: z.string().default('DEEPSEEK_API_KEY'),
   baseUrl: z.string().default('https://api.deepseek.com'),
   timeoutMs: z.natural().default(20_000),
-  maxBytes: z.natural().default(2_000_000),
+  maxBytes: z.natural().default(32_768),
 })
 
 /** API 文档限制：URL 不超过 8192 个字符。 */

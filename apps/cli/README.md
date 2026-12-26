@@ -60,20 +60,9 @@ dsh --baseurl http://127.0.0.1/v1 --key "$KEY" prompt "…"   # Harness Bench
 
 不进入 raw mode、不写 ANSI。成功时 stdout 只有最终 assistant 文本并以 `\n` 结尾，错误写 stderr；第一次 `SIGINT` 中止当前 turn，清理后以 130 退出。
 
-## 每轮工具策略
+## 工具策略
 
-`prompt` 与 TUI 每次 turn 都会先跑一遍 [policy.ts](src/policy.ts)，按问题类型覆盖第一步工具和本轮的搜索/抓取预算：
-
-| 问题类型 | 第一步 | 搜索上限 | 抓取上限 |
-|---|---|---|---|
-| 带附件/图片 | 不强制 | 2 | 3 |
-| 含时效词（最新/今天/政策/分数线…） | 强制 `web_search` | 3 | 5 |
-| 含 URL | 不强制 | 1 | 3 |
-| 其他 | 不强制 | 3 | 4 |
-
-`--fresh` 强制进入 `always` 模式：每轮第一步都调用 `web_search`，搜索上限 4、抓取上限 6，适合查实时资料。不加 `--fresh` 时用 `auto`，按上表判断。
-
-超预算的工具调用不会执行，而是返回一条模型可见的 `tool/result`，提示它基于已有信息回答。配置里的 `firstStepTool` 只作为没有每轮策略时的兜底。
+是否调用搜索/抓取由模型自行决定；`--fresh` 会强制每轮第一步调用 `web_search`。调用方若显式传入 `maxSearches` / `maxFetches`，超预算的工具调用不会执行，而是返回一条模型可见的 `tool/result`，提示它基于已有信息回答。
 
 ## Harness Bench
 
@@ -84,9 +73,12 @@ dsh --baseurl <模型地址> --key <临时凭据> prompt "<完整提示词>"
 ```
 
 - 模型请求走 `<baseurl>/chat/completions`，凭据只从本题参数读取，不写入 `DEEPSEEK_API_KEY`，因此 web provider 不会把它发到其他域名；凭据也不进入 stdout 与轨迹。
+- bench 模式下请求 `stream: false` 并按完整 JSON 解析；平台网关不返回 SSE。普通对话仍走流式。
+- bench 模式下模型请求固定 `temperature: 0`，同一题重复跑分时减少采样随机性。
+- Node 以 `--use-env-proxy` 启动，`fetch` 会继承 Runner 下发的 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` 与临时 CA（`NODE_EXTRA_CA_CERTS`）。
 - 配置仍按仓库根的 `agent.cordis.yml` 加载，但工作目录保持为 Runner 启动 `dsh` 时的目录；预设里的 `root: .` 因此指向本题临时目录。
 - prompt 里的 Markdown 图片附件（`![...](url)`）会下载为图片输入，最多 3 张、单张 4 MB；下载失败时保留原链接，不中断本题。
-- 单题自限时 160 秒：到点中止本轮，保留已收到的文本和轨迹并正常输出，避免被 Runner 判为超时。
+- 单题自限时 160 秒：约到 90 秒时先进入收尾，停止调用工具并发一次不带工具的请求，让模型基于已有证据作答；只有超过 160 秒才硬性中止。这样不会在硬截止时打断在途 HTTPS 请求——Runner 的临时代理会把中断的连接判为 TLS 校验失败并丢弃整题。
 - stdout 只输出一对 `<hb_result>` / `</hb_result>` 标记，标记内是一个 JSON 对象：`answer`、`outputs`、`trace`。`outputs` 只列出本次运行新增或修改的文件，Runner 预置的附件不会混入。
 - 轨迹写到工作目录的 `.hb_trace.jsonl`，每行一个 `seq` / `turn` / `time` / `role` 记录；工具调用合并 `tool/call` 与 `tool/result`，`arguments` 尽量还原为 JSON 对象。
 - `trace` 是本机绝对路径。没有产物时 `outputs` 为 `[]`。

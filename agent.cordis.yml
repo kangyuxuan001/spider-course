@@ -12,8 +12,6 @@ plugins:
     config:
       personaPrefix: 'You are 小吴, a helpful software engineer assistant.'
       maxStepsPerTurn: 32
-      # 没有每轮策略时的兜底；CLI 会按问题类型覆盖（附件题不强制搜索）。
-      firstStepTool: web_search
 
   - id: llm
     name: '@coridis/llm'
@@ -70,23 +68,21 @@ presets:
           search: true
           fetch: true
           searchProviders:
-            - deepseek
             - tavily
             - sogou
-            - duckduckgo
           searchRouting:
-            mode: adaptive
+            mode: fixed
+          searchMerge: true
           fetchProviders:
-            - deepseek
             - firecrawl
-            - http
+            - tavily
           deepseek:
             apiKeyEnv: DEEPSEEK_API_KEY
             baseUrl: https://api.deepseek.com
           firecrawl:
             apiKeyEnv: FIRECRAWL_API_KEY
             baseUrl: https://api.firecrawl.dev
-            timeoutMs: 60000
+            timeoutMs: 30000
           tavily:
             apiKeyEnv: TAVILY_API_KEY
             baseUrl: https://api.tavily.com

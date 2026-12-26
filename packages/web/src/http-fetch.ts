@@ -22,7 +22,7 @@ export interface HttpFetchConfig {
 
 export const HttpFetchConfig: z<HttpFetchConfig> = z.object({
   userAgent: z.string().default('coridis/0.0.0'),
-  maxBytes: z.natural().default(2_000_000),
+  maxBytes: z.natural().default(32_768),
   timeoutMs: z.natural().default(20_000),
 })
 

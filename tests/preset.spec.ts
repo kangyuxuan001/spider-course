@@ -29,6 +29,7 @@ describe('@coridis/preset', () => {
     expect(minimal.tools.schemas().map((tool) => tool.name)).toEqual(['read'])
     expect(standard.tools.schemas().map((tool) => tool.name).sort()).toEqual([
       'read',
+      'view_image',
       'web_fetch',
       'web_search',
     ])
@@ -59,7 +60,7 @@ describe('@coridis/preset', () => {
     expect((await minimalAgent.systemPrompt.assemble({ agent: minimalAgent })).tools).toHaveLength(1)
     expect(standardAgent.preset).toBe('standard')
     expect(standardAgent.agentName).toBe('小吴')
-    expect((await standardAgent.systemPrompt.assemble({ agent: standardAgent })).tools.length).toBe(3)
+    expect((await standardAgent.systemPrompt.assemble({ agent: standardAgent })).tools.length).toBe(4)
     expect((await standardAgent.systemPrompt.assemble({ agent: standardAgent })).text).toContain(
       'You are 小吴',
     )

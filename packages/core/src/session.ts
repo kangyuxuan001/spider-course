@@ -206,6 +206,22 @@ export class SessionStore extends Service {
         })
       }
     }
-    return messages
+    // 只保留最近几张图片；旧图片换成文字占位，避免每步重发大量 base64 撑爆上下文。
+    const imageIndexes: number[] = []
+    messages.forEach((message, index) => {
+      if (message.role === 'user' && message.content.some((part) => part.type === 'image')) {
+        imageIndexes.push(index)
+      }
+    })
+    const keep = new Set(imageIndexes.slice(-3))
+    return messages.map((message, index) => {
+      if (!imageIndexes.includes(index) || keep.has(index)) return message
+      return {
+        role: message.role,
+        content: message.content.map((part) =>
+          part.type === 'image' ? ({ type: 'text', text: '[earlier image omitted]' } as const) : part,
+        ),
+      }
+    })
   }
 }

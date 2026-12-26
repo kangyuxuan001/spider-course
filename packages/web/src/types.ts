@@ -61,6 +61,8 @@ export interface WebFetchRequest {
   readonly url: string
   readonly maxBytes?: number
   readonly signal?: AbortSignal
+  /** 指定 provider id；模型判断当前结果不可用时可换源重试。 */
+  readonly provider?: string
 }
 
 export interface WebFetchResult {
@@ -70,6 +72,10 @@ export interface WebFetchResult {
   /** 提取出的正文，通常是 markdown 或纯文本。 */
   readonly text: string
   readonly truncated: boolean
+  /** 实际使用的 provider id，由 runtime 填写。 */
+  readonly provider?: string
+  /** 其余可换源的 provider id，由 runtime 填写。 */
+  readonly alternatives?: readonly string[]
 }
 
 export interface WebSearchProvider {

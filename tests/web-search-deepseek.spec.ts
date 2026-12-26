@@ -116,6 +116,15 @@ describe('DeepSeek Search provider', () => {
     })
   })
 
+  it('caps long snippets at 1,000 characters', async () => {
+    reply = {
+      status: 200,
+      body: { results: [{ title: 'T', url: 'https://example.com', summary: 'a'.repeat(1500) }] },
+    }
+    const result = await makeProvider().search({ query: 'q' })
+    expect(result.sources[0]!.snippet).toHaveLength(1_000)
+  })
+
   it('clamps count to 1–50 and falls back to maxResults', async () => {
     const provider = makeProvider({ maxResults: 5 })
     await provider.search({ query: 'q', limit: 100 })

@@ -8,7 +8,7 @@
  */
 
 import { Context, Service } from 'cordis'
-import type { JsonSchema, ToolSchema } from '@coridis/llm'
+import type { ImagePart, JsonSchema, ToolSchema } from '@coridis/llm'
 
 export interface ToolExecutionContext {
   readonly signal: AbortSignal
@@ -20,11 +20,14 @@ export interface ToolExecutionContext {
 export interface ToolResult {
   readonly content: string
   readonly isError?: boolean
+  /** 工具想交给模型的图片；agent loop 会把它们作为下一条用户消息附上。 */
+  readonly images?: readonly ImagePart[]
   readonly presentationMeta?: Readonly<Record<string, unknown>>
 }
 
 export interface ToolOutput<Value = unknown> {
   render(value: Value): string
+  images?(value: Value): readonly ImagePart[]
   presentationMeta?(value: Value): Readonly<Record<string, unknown>>
 }
 
@@ -33,6 +36,8 @@ export interface ToolDefinition<Value = unknown> {
   readonly description: string
   readonly parameters: JsonSchema
   readonly timeoutMs?: number
+  /** 每轮最多调用次数；达到后该工具不再出现在模型可见的工具列表里。 */
+  readonly maxCallsPerTurn?: number
   execute(context: ToolExecutionContext, args: unknown): Promise<Value>
   readonly output: ToolOutput<Value>
 }
@@ -227,6 +232,9 @@ export class ToolsService extends Service {
       const value = await call.definition.execute({ ...context, signal }, call.args)
       result = {
         content: call.definition.output.render(value),
+        ...(call.definition.output.images
+          ? { images: call.definition.output.images(value) }
+          : {}),
         ...(call.definition.output.presentationMeta
           ? { presentationMeta: call.definition.output.presentationMeta(value) }
           : {}),

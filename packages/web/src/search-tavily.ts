@@ -44,7 +44,7 @@ export const TavilyConfig: z<TavilyConfig> = z.object({
 })
 
 /** 单条摘要上限，避免一次搜索把过多正文塞进上下文。 */
-const MAX_SNIPPET_CHARS = 2_000
+const MAX_SNIPPET_CHARS = 1_000
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value : undefined

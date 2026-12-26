@@ -18,6 +18,7 @@ import type {
   WebSearchProvider,
   WebSearchRequest,
   WebSearchResult,
+  WebSearchSource,
 } from './types.ts'
 
 declare module 'cordis' {
@@ -28,17 +29,6 @@ declare module 'cordis' {
 
 const COOLDOWN_MS = 60_000
 
-// 登录墙、验证码和 JS 空壳常见的短文本；长页面不判定，避免误伤正文里的“登录”。
-const UNUSABLE_PATTERN =
-  /(?:验证码|安全验证|滑动验证|请登录|登录后|登录以继续|扫码登录|captcha|enable javascript|javascript is disabled|access denied|unusual traffic|robot check|sign in to continue|log in to continue)/i
-
-function usableFetch(result: WebFetchResult): boolean {
-  const text = result.text.trim()
-  if (!text) return false
-  if (text.length > 2000) return true
-  return !UNUSABLE_PATTERN.test(`${result.title ?? ''}\n${text.slice(0, 800)}`)
-}
-
 /**
  * 失败后是否让 provider 冷却。请求本身的问题（400/404/413/422、空查询、
  * 非法 URL）只换源，不惩罚 provider；取消则终止整条链，由调用方处理。
@@ -46,6 +36,14 @@ function usableFetch(result: WebFetchResult): boolean {
  */
 function shouldCooldown(error: unknown, perUrl = false): boolean {
   if (!(error instanceof WebError)) return true
+  if (perUrl) {
+    // 抓取失败多半是目标站点的问题（反爬、超时、解析不到正文），只换源不惩罚 provider；
+    // 只有 provider 自身的认证/余额/限流错误才冷却，避免一个坏站点把整条抓取链打死。
+    return (
+      error.code === 'HTTP_ERROR' &&
+      (error.status === 401 || error.status === 402 || error.status === 429 || error.status === 432)
+    )
+  }
   switch (error.code) {
     case 'ABORTED':
     case 'INVALID_QUERY':
@@ -75,6 +73,8 @@ export interface WebRuntimeConfig {
   readonly maxResults?: number
   /** 延迟归一化的分母，应与 group 的 timeoutMs 一致。 */
   readonly timeoutMs?: number
+  /** 为 true 时并行查询所有可用搜索 provider，按轮转顺序合并去重结果。 */
+  readonly merge?: boolean
 }
 
 export class WebRuntime extends Service {
@@ -86,12 +86,14 @@ export class WebRuntime extends Service {
   private readonly router: SearchRouter
   private readonly maxResults: number
   private readonly timeoutMs: number
+  private readonly merge: boolean
 
   constructor(ctx: Context, config: WebRuntimeConfig = {}) {
     super(ctx, 'web')
     this.router = new SearchRouter(config.routing)
     this.maxResults = config.maxResults ?? 5
     this.timeoutMs = config.timeoutMs ?? 20_000
+    this.merge = config.merge ?? false
   }
 
   /** 注册搜索 provider；返回精确的 disposer。 */
@@ -132,6 +134,7 @@ export class WebRuntime extends Service {
     const byId = new Map(candidates.map((provider) => [provider.id, provider]))
     // 以组配置为分母，避免不同 provider 的 max_results 上限差异影响质量分。
     const requested = Math.max(1, Math.min(request.limit ?? this.maxResults, this.maxResults))
+    if (this.merge) return this.mergedSearch(request, candidates, requested)
     let failure: unknown
 
     for (const id of this.router.order(candidates.map((provider) => provider.id))) {
@@ -161,21 +164,101 @@ export class WebRuntime extends Service {
     throw failure ?? new WebError('NO_PROVIDER', '@coridis/web: no search provider available')
   }
 
+  /** 并行查询所有可用 provider，按注册顺序轮转合并并去重，总数不超过请求的 limit。 */
+  private async mergedSearch(
+    request: WebSearchRequest,
+    candidates: readonly WebSearchProvider[],
+    requested: number,
+  ): Promise<WebSearchResult> {
+    const target = Math.max(1, Math.trunc(request.limit ?? this.maxResults))
+    const outcomes = await Promise.all(
+      candidates.map(async (provider) => {
+        const started = Date.now()
+        try {
+          const result = await provider.search(request)
+          return { provider, ok: true as const, result, elapsed: Date.now() - started }
+        } catch (error) {
+          return { provider, ok: false as const, error, elapsed: Date.now() - started }
+        }
+      }),
+    )
+
+    let failure: unknown
+    const lists: (readonly WebSearchSource[])[] = []
+    for (const outcome of outcomes) {
+      const id = outcome.provider.id
+      if (outcome.ok) {
+        this.searchCooldownUntil.delete(id)
+        this.router.observeSuccess(
+          id,
+          outcome.result.sources.length,
+          requested,
+          outcome.elapsed,
+          this.timeoutMs,
+        )
+        this.router.noteResults(id, outcome.result.sources.map((source) => source.url))
+        lists.push(outcome.result.sources)
+      } else {
+        if (outcome.error instanceof WebError && outcome.error.code === 'ABORTED') {
+          throw outcome.error
+        }
+        failure ??= outcome.error
+        if (shouldCooldown(outcome.error)) {
+          this.searchCooldownUntil.set(id, Date.now() + COOLDOWN_MS)
+          this.router.observeFailure(id)
+        }
+      }
+    }
+
+    if (!lists.length) {
+      throw failure ?? new WebError('NO_PROVIDER', '@coridis/web: no search provider available')
+    }
+
+    const merged: WebSearchSource[] = []
+    const seen = new Set<string>()
+    for (let index = 0; merged.length < target; index += 1) {
+      let progressed = false
+      for (const list of lists) {
+        const source = list[index]
+        if (!source) continue
+        progressed = true
+        if (seen.has(source.url)) continue
+        seen.add(source.url)
+        merged.push(source)
+        if (merged.length >= target) break
+      }
+      if (!progressed) break
+    }
+    return { query: request.query, sources: merged }
+  }
+
   async fetch(request: WebFetchRequest): Promise<WebFetchResult> {
     request.signal?.throwIfAborted()
-    let first: WebFetchResult | undefined
+    let providers = this.fetchProviders
+    if (request.provider) {
+      const chosen = this.fetchProviders.find((entry) => entry.id === request.provider)
+      if (!chosen) {
+        throw new WebError('NO_PROVIDER', `@coridis/web: unknown fetch provider '${request.provider}'`)
+      }
+      // 显式换源仍遵守冷却；冷却中则回退到正常链，避免对 429 等失败源反复重试。
+      if ((this.fetchCooldownUntil.get(chosen.id) ?? 0) <= Date.now()) providers = [chosen]
+    }
+
     let failure: unknown
-    for (const provider of this.fetchProviders) {
+    for (const provider of providers) {
       if (!(await provider.available())) continue
       if ((this.fetchCooldownUntil.get(provider.id) ?? 0) > Date.now()) continue
       try {
         const result = await provider.fetch(request)
         this.fetchCooldownUntil.delete(provider.id)
-        if (usableFetch(result)) {
-          this.router.noteFetchSuccess([request.url, result.url])
-          return result
+        this.router.noteFetchSuccess([request.url, result.url])
+        return {
+          ...result,
+          provider: provider.id,
+          alternatives: this.fetchProviders
+            .filter((entry) => entry.id !== provider.id)
+            .map((entry) => entry.id),
         }
-        first ??= result
       } catch (error) {
         if (error instanceof WebError && error.code === 'ABORTED') throw error
         failure = error
@@ -184,8 +267,14 @@ export class WebRuntime extends Service {
         }
       }
     }
-    if (first) return first
-    throw failure ?? new WebError('NO_PROVIDER', '@coridis/web: no fetch provider available')
+    if (failure === undefined) {
+      const waits = providers
+        .map((provider) => (this.fetchCooldownUntil.get(provider.id) ?? 0) - Date.now())
+        .filter((ms) => ms > 0)
+      const retry = waits.length ? `（抓取源冷却中，约 ${Math.ceil(Math.min(...waits) / 1000)} 秒后重试）` : ''
+      throw new WebError('NO_PROVIDER', `@coridis/web: no fetch provider available${retry}`)
+    }
+    throw failure
   }
 
   searchReady(): boolean {

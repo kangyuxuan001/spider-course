@@ -33,7 +33,7 @@ export const FirecrawlFetchConfig: z<FirecrawlFetchConfig> = z.object({
   apiKeyEnv: z.string().default('FIRECRAWL_API_KEY'),
   baseUrl: z.string().default('https://api.firecrawl.dev'),
   timeoutMs: z.natural().default(60_000),
-  maxBytes: z.natural().default(2_000_000),
+  maxBytes: z.natural().default(32_768),
 })
 
 function text(value: unknown): string | undefined {
@@ -89,6 +89,8 @@ export class FirecrawlFetchProvider implements WebFetchProvider {
     const key = text(process.env[this.config.apiKeyEnv])
     if (!key) throw new WebError('NO_PROVIDER', `missing ${this.config.apiKeyEnv}`)
 
+    // 让 Firecrawl 服务端先超时并返回错误，避免客户端中止连接触发平台代理误报。
+    const serverTimeout = Math.max(1_000, this.config.timeoutMs - 15_000)
     const timeout = AbortSignal.timeout(this.config.timeoutMs)
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout
 
@@ -104,6 +106,7 @@ export class FirecrawlFetchProvider implements WebFetchProvider {
           url: url.href,
           formats: ['markdown'],
           onlyMainContent: true,
+          timeout: serverTimeout,
         }),
         signal,
       })

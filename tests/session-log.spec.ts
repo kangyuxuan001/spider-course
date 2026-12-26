@@ -109,3 +109,29 @@ describe('CLI session log', () => {
     expect(loadSessionEvents(path).map((event) => event.type)).toEqual(['turn/end'])
   })
 })
+
+describe('deriveMessages image budget', () => {
+  it('keeps only the latest three images in derived messages', async () => {
+    const ctx = await createContext()
+    const session = ctx.sessions.create()
+    const image = {
+      type: 'image' as const,
+      source: { type: 'base64' as const, mediaType: 'image/png' as const, data: 'AA==' },
+    }
+    for (let i = 0; i < 5; i += 1) {
+      session.append({
+        type: 'user/message',
+        message: { role: 'user', content: [{ type: 'text', text: `img ${i}` }, image] },
+      })
+    }
+    const messages = ctx.sessions.deriveMessages(session)
+    expect(messages).toHaveLength(5)
+    for (let i = 0; i < 2; i += 1) {
+      expect(messages[i]!.content.some((part) => part.type === 'image')).toBe(false)
+      expect(messages[i]!.content).toContainEqual({ type: 'text', text: '[earlier image omitted]' })
+    }
+    for (let i = 2; i < 5; i += 1) {
+      expect(messages[i]!.content.some((part) => part.type === 'image')).toBe(true)
+    }
+  })
+})

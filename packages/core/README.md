@@ -34,7 +34,7 @@ Provider（LLM、fs、web）与具体工具不在本包；它们只通过 `ctx` 
 
 - `session/event` 是已提交事实，只读；模型历史只能由 `deriveMessages()` 从日志投影。
 - 系统提示始终注入当前日期，并声明实时工具结果优先于训练记忆。
-- `AgentLoop.run()` 的 `RunOptions` 可覆盖本轮的 `firstStepTool`（`null` 表示不强制），并用 `maxSearches` / `maxFetches` 限制工具次数。
+- `AgentLoop.run()` 的 `RunOptions` 可覆盖本轮的 `firstStepTool`（`null` 表示不强制），用 `maxSearches` / `maxFetches` 限制工具次数，用 `softDeadlineMs` 在到达时间后停止调工具并让模型基于已有证据收尾。
 - 工具准入用 `when`，参数改写和结果截断用 waterfall：`tools/pre-execute`、`tools/post-execute`。
 - 循环只负责编排；并发、重试、压缩都是注册项或监听器，不写进 `AgentLoop.run()`。
 - 所有注册返回 disposer，`ctx.plugin()` 的子插件随父插件卸载。

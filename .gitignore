@@ -16,3 +16,7 @@ tmp/
 
 # local-only DSH reference copy, moved out of the repository
 /src/
+
+# local bench artifacts
+trace/
+.hb_trace.jsonl

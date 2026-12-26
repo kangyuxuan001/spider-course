@@ -137,7 +137,7 @@ describe('Tavily Search provider', () => {
       },
     }
     const result = await provider.search({ query: 'q' })
-    expect(result.sources[0]!.snippet).toHaveLength(2_000)
+    expect(result.sources[0]!.snippet).toHaveLength(1_000)
   })
 
   it('omits chunks_per_source for ultra-fast searches', async () => {

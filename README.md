@@ -8,13 +8,14 @@
 
 ## 目标
 
-最小可用 agent：一个模型对话循环，加上三个模型可见工具。
+最小可用 agent：一个模型对话循环，加上四个模型可见工具。
 
 | 工具 | 能力 seam | 默认 provider | 所在包 |
 |---|---|---|---|
 | `read` | `ctx.fs` | 本地文件系统 | `@coridis/fs` |
-| `web_search` | `ctx.web` | DeepSeek / Tavily Search（有 key 时）；搜狗 / DuckDuckGo 回退；自适应排序 | `@coridis/web` |
-| `web_fetch` | `ctx.web` | DeepSeek Fetch（有 key 时）；Firecrawl（有 key 时）；HTTP 抓取回退 | `@coridis/web` |
+| `web_search` | `ctx.web` | Tavily Search（有 key 时）；搜狗回退；多源合并（DeepSeek / DuckDuckGo provider 保留，但默认链不启用） | `@coridis/web` |
+| `web_fetch` | `ctx.web` | Firecrawl（有 key 时）；Tavily Extract 兜底（有 key 时）（DeepSeek Fetch / HTTP 抓取 provider 保留，但默认链不启用） | `@coridis/web` |
+| `view_image` | `ctx.web` | 下载图片 URL 并作为图片附件交给模型，支持 `x`/`y`/`width`/`height` 裁剪与 `scale` 放大（`web_fetch` 不能读图片） | `@coridis/web` |
 
 ## 设计原则
 

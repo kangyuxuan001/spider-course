@@ -42,7 +42,12 @@ describe('coridis skeleton', () => {
     const ctx = await createContext()
     const agent = ctx.agents.create({ session: ctx.sessions.create() })
     const assembly = await agent.systemPrompt.assemble({ agent })
-    expect(assembly.tools.map((tool) => tool.name).sort()).toEqual(['read', 'web_fetch', 'web_search'])
+    expect(assembly.tools.map((tool) => tool.name).sort()).toEqual([
+      'read',
+      'view_image',
+      'web_fetch',
+      'web_search',
+    ])
     expect(assembly.text).toMatch(/Current date: \d{4}-\d{2}-\d{2}/)
     expect(assembly.text).toContain('trust the tool results and their dates')
   })

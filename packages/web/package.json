@@ -24,7 +24,8 @@
     "cordis": "^4.0.0-rc.12"
   },
   "dependencies": {
-    "schemastery": "^3.18.0"
+    "schemastery": "^3.18.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@coridis/core": "workspace:*",

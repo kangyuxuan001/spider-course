@@ -195,7 +195,7 @@ describe('fetch provider chain', () => {
     runtimeService.registerFetch(
       fake('first', async () => {
         firstCalls += 1
-        throw new WebError('HTTP_ERROR', 'boom', { status: 500 })
+        throw new WebError('HTTP_ERROR', 'rate limited', { status: 429 })
       }),
     )
     runtimeService.registerFetch(

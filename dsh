@@ -6,6 +6,15 @@ cd "$ROOT"
 # Harness Bench 在本题临时目录启动；bench 模式据此切回原目录并找到仓库配置。
 export DSH_ROOT="$ROOT"
 export DSH_CWD="$ORIG"
+# Runner 的临时 CA 可能只通过 OpenSSL/Go 习惯的变量传入；Node fetch 只认 NODE_EXTRA_CA_CERTS。
+if [ -z "${NODE_EXTRA_CA_CERTS:-}" ]; then
+  for cert in "${SSL_CERT_FILE:-}" "${REQUESTS_CA_BUNDLE:-}" "${CURL_CA_BUNDLE:-}"; do
+    if [ -n "$cert" ] && [ -f "$cert" ]; then
+      export NODE_EXTRA_CA_CERTS="$cert"
+      break
+    fi
+  done
+fi
 if [ -x .local/bin/pnpm ]; then
   exec .local/bin/pnpm --silent dsh "$@"
 fi

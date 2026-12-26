@@ -78,6 +78,7 @@ describe('firecrawl fetch provider', () => {
         url: 'https://example.com/start',
         formats: ['markdown'],
         onlyMainContent: true,
+        timeout: 1000,
       },
     })
   })

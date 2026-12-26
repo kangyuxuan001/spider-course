@@ -15,6 +15,7 @@ import { WebRuntime } from './web.ts'
 import * as httpFetch from './http-fetch.ts'
 import * as fetchDeepseek from './fetch-deepseek.ts'
 import * as firecrawlFetch from './fetch-firecrawl.ts'
+import * as tavilyFetch from './fetch-tavily.ts'
 import * as sogou from './search-sogou.ts'
 import * as duckduckgo from './search-duckduckgo.ts'
 import * as deepseek from './search-deepseek.ts'
@@ -23,6 +24,7 @@ import * as webTools from './tools.ts'
 import type { HttpFetchConfig } from './http-fetch.ts'
 import type { DeepSeekFetchConfig } from './fetch-deepseek.ts'
 import type { FirecrawlFetchConfig } from './fetch-firecrawl.ts'
+import type { TavilyExtractDepth, TavilyFetchConfig } from './fetch-tavily.ts'
 import type { SogouConfig } from './search-sogou.ts'
 import type { DuckDuckGoConfig } from './search-duckduckgo.ts'
 import type { DeepSeekSearchConfig } from './search-deepseek.ts'
@@ -46,11 +48,12 @@ export interface Config {
     apiKeyEnv: string
     baseUrl: string
   }
-  /** 只在 `tavily` 列入搜索链时使用。 */
+  /** 只在 `tavily` 列入搜索或抓取链时使用。 */
   tavily: {
     apiKeyEnv: string
     baseUrl: string
     searchDepth: TavilySearchDepth
+    extractDepth: TavilyExtractDepth
   }
   /** 只在 `firecrawl` 列入抓取链时使用。 */
   firecrawl: {
@@ -62,6 +65,8 @@ export interface Config {
   searchRouting: {
     mode: SearchRoutingMode
   }
+  /** 并行查询所有搜索 provider 并合并去重结果。 */
+  searchMerge: boolean
   maxResults: number
   userAgent: string
   maxBytes: number
@@ -88,31 +93,34 @@ export const Config: z<Config> = z.object({
       searchDepth: z
         .union([z.const('basic'), z.const('fast'), z.const('ultra-fast'), z.const('advanced')])
         .default('basic'),
+      extractDepth: z.union([z.const('basic'), z.const('advanced')]).default('basic'),
     })
     .default({
       apiKeyEnv: 'TAVILY_API_KEY',
       baseUrl: 'https://api.tavily.com',
       searchDepth: 'basic',
+      extractDepth: 'basic',
     }),
   firecrawl: z
     .object({
       apiKeyEnv: z.string().default('FIRECRAWL_API_KEY'),
       baseUrl: z.string().default('https://api.firecrawl.dev'),
-      timeoutMs: z.natural().default(60_000),
+      timeoutMs: z.natural().default(30_000),
     })
     .default({
       apiKeyEnv: 'FIRECRAWL_API_KEY',
       baseUrl: 'https://api.firecrawl.dev',
-      timeoutMs: 60_000,
+      timeoutMs: 30_000,
     }),
   searchRouting: z
     .object({
       mode: z.union([z.const('adaptive'), z.const('fixed')]).default('adaptive'),
     })
     .default({ mode: 'adaptive' }),
+  searchMerge: z.boolean().default(false),
   maxResults: z.natural().default(5),
   userAgent: z.string().default('coridis/0.0.0'),
-  maxBytes: z.natural().default(2_000_000),
+  maxBytes: z.natural().default(32_768),
   timeoutMs: z.natural().default(20_000),
   searchEndpoint: z.string().default('https://html.duckduckgo.com/html/'),
   sogouEndpoint: z.string().default('https://www.sogou.com/web'),
@@ -169,6 +177,15 @@ const fetchProviderFactories: Record<string, ProviderFactory> = {
       maxBytes: config.maxBytes,
     } satisfies FirecrawlFetchConfig)
   },
+  tavily(ctx, config) {
+    ctx.plugin(tavilyFetch, {
+      apiKeyEnv: config.tavily.apiKeyEnv,
+      baseUrl: config.tavily.baseUrl,
+      timeoutMs: config.timeoutMs,
+      maxBytes: config.maxBytes,
+      extractDepth: config.tavily.extractDepth,
+    } satisfies TavilyFetchConfig)
+  },
   http(ctx, config) {
     ctx.plugin(httpFetch, {
       userAgent: config.userAgent,
@@ -200,6 +217,7 @@ export function apply(ctx: Context, config: Config): void {
     routing: config.searchRouting,
     maxResults: config.maxResults,
     timeoutMs: config.timeoutMs,
+    merge: config.searchMerge,
   })
 
   if (config.search) {
@@ -229,6 +247,8 @@ export { DeepSeekFetchProvider } from './fetch-deepseek.ts'
 export type { DeepSeekFetchConfig } from './fetch-deepseek.ts'
 export { FirecrawlFetchProvider } from './fetch-firecrawl.ts'
 export type { FirecrawlFetchConfig } from './fetch-firecrawl.ts'
+export { TavilyFetchProvider } from './fetch-tavily.ts'
+export type { TavilyFetchConfig, TavilyExtractDepth } from './fetch-tavily.ts'
 export { SogouSearchProvider } from './search-sogou.ts'
 export type { SogouConfig } from './search-sogou.ts'
 export { DuckDuckGoSearchProvider } from './search-duckduckgo.ts'
@@ -240,5 +260,5 @@ export type { TavilyConfig, TavilySearchDepth } from './search-tavily.ts'
 export { SearchRouter, DEFAULT_SEARCH_ROUTING } from './search-routing.ts'
 export type { SearchRoutingMode, SearchRoutingConfig, SearchStats } from './search-routing.ts'
 export { UNTRUSTED_NOTICE, withUntrustedNotice } from './trust.ts'
-export { searchParameters, fetchParameters } from './tools.ts'
+export { searchParameters, fetchParameters, viewImageParameters } from './tools.ts'
 export type { WebToolsConfig } from './tools.ts'

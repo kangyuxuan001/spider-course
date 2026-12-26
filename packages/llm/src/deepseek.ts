@@ -62,6 +62,77 @@ interface StreamPayload {
   }[]
 }
 
+/** Harness Bench 网关返回完整 JSON，不返回 SSE。 */
+interface CompletePayload {
+  choices?: {
+    message?: {
+      content?: string | null
+      tool_calls?: {
+        id?: string
+        function?: { name?: string; arguments?: string }
+      }[]
+    }
+    finish_reason?: string | null
+  }[]
+}
+
+/** 平台模型有时把工具调用以 DeepSeek DSML 文本形式放在 content 里。 */
+const DSML_TAG = String.raw`[｜|]+DSML[｜|]+`
+const DSML_INVOKE = new RegExp(
+  String.raw`<\s*${DSML_TAG}\s*invoke\s+name\s*=\s*"([^"]+)"\s*>([\s\S]*?)<\s*\/\s*${DSML_TAG}\s*invoke\s*>`,
+  'gi',
+)
+const DSML_PARAM = new RegExp(
+  String.raw`<\s*${DSML_TAG}\s*parameter\s+name\s*=\s*"([^"]+)"([^>]*)>([\s\S]*?)<\s*\/\s*${DSML_TAG}\s*parameter\s*>`,
+  'gi',
+)
+const DSML_CALLS = new RegExp(
+  String.raw`<\s*${DSML_TAG}\s*calls\s*>[\s\S]*?<\s*\/\s*${DSML_TAG}\s*calls\s*>`,
+  'gi',
+)
+
+function unescapeXml(value: string): string {
+  return value
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&')
+}
+
+export interface DsmlToolCall {
+  readonly name: string
+  readonly arguments: string
+}
+
+/** 从 content 中提取 DSML 工具调用，并返回剔除标记后的正文。 */
+export function parseDsmlToolCalls(content: string): { text: string; calls: DsmlToolCall[] } {
+  const calls: DsmlToolCall[] = []
+  for (const invoke of content.matchAll(DSML_INVOKE)) {
+    const name = invoke[1]!
+    const body = invoke[2] ?? ''
+    const args: Record<string, unknown> = {}
+    for (const param of body.matchAll(DSML_PARAM)) {
+      const key = param[1]!
+      const attrs = param[2] ?? ''
+      const raw = unescapeXml(param[3] ?? '')
+      if (/string\s*=\s*"true"/i.test(attrs)) {
+        args[key] = raw
+        continue
+      }
+      try {
+        args[key] = JSON.parse(raw.trim())
+      } catch {
+        args[key] = raw.trim()
+      }
+    }
+    calls.push({ name, arguments: JSON.stringify(args) })
+  }
+  if (!calls.length) return { text: content, calls }
+  const text = content.replace(DSML_CALLS, '').replace(DSML_INVOKE, '').trim()
+  return { text, calls }
+}
+
 function textOf(parts: readonly ContentPart[]): string {
   return parts.filter((part) => part.type === 'text').map((part) => part.text).join('')
 }
@@ -144,12 +215,13 @@ export class DeepSeekProvider implements LlmProvider {
     const apiKey = process.env.CORIDIS_BENCH_API_KEY ?? process.env[this.config.apiKeyEnv]
     if (!apiKey) throw new Error(`@coridis/llm: environment variable ${this.config.apiKeyEnv} is not set`)
 
+    const bench = process.env.CORIDIS_BENCH_BASE_URL !== undefined
     const baseUrl = process.env.CORIDIS_BENCH_BASE_URL ?? this.config.baseUrl
     const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`
     const body = {
       model: options.model ?? this.config.model,
       messages: toChatMessages(options),
-      stream: true,
+      stream: !bench,
       ...(options.tools?.length
         ? {
             tools: options.tools.map((tool) => ({
@@ -164,23 +236,81 @@ export class DeepSeekProvider implements LlmProvider {
           }
         : {}),
       ...(options.maxTokens === undefined ? {} : { max_tokens: options.maxTokens }),
-      ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+      // bench 固定温度，减少同一题目多次跑分的采样波动。
+      ...(options.temperature !== undefined
+        ? { temperature: options.temperature }
+        : bench
+          ? { temperature: 0 }
+          : {}),
     }
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: options.signal ?? null,
-    })
+    // 网关偶发 502/503/504：短暂重试两次，避免瞬时故障直接判整题失败。
+    const retryable = new Set([502, 503, 504])
+    let response: Response
+    for (let attempt = 0; ; attempt += 1) {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+        signal: options.signal ?? null,
+      })
+      if (response.ok || !retryable.has(response.status) || attempt >= 2) break
+      await response.body?.cancel().catch(() => undefined)
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(resolve, 1_000 * (attempt + 1))
+        options.signal?.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer)
+            reject(new Error('@coridis/llm: request aborted'))
+          },
+          { once: true },
+        )
+      })
+    }
 
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 500)
       throw new Error(`@coridis/llm: DeepSeek HTTP ${response.status}: ${detail}`)
     }
+
+    if (bench) {
+      const payload = (await response.json()) as CompletePayload
+      const choice = payload.choices?.[0]
+      const message = choice?.message
+      const parsed = parseDsmlToolCalls(message?.content ?? '')
+      if (parsed.text) yield { type: 'text-delta', text: parsed.text }
+      const toolCalls = message?.tool_calls ?? []
+      if (toolCalls.length) {
+        for (const [index, call] of toolCalls.entries()) {
+          yield {
+            type: 'tool-call-delta',
+            index,
+            ...(call.id ? { callId: call.id } : {}),
+            ...(call.function?.name ? { name: call.function.name } : {}),
+            ...(call.function?.arguments ? { argumentsDelta: call.function.arguments } : {}),
+          }
+        }
+        yield { type: 'done', finishReason: finishReasonOf(choice?.finish_reason) }
+      } else if (parsed.calls.length) {
+        for (const [index, call] of parsed.calls.entries()) {
+          yield {
+            type: 'tool-call-delta',
+            index,
+            name: call.name,
+            argumentsDelta: call.arguments,
+          }
+        }
+        yield { type: 'done', finishReason: 'tool-calls' }
+      } else {
+        yield { type: 'done', finishReason: finishReasonOf(choice?.finish_reason) }
+      }
+      return
+    }
+
     if (!response.body) throw new Error('@coridis/llm: DeepSeek returned an empty body')
 
     const reader = response.body.getReader()

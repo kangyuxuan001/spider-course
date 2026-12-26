@@ -7,7 +7,6 @@ import type { Agent, SessionEvent, SessionEventInput, TurnResult } from '@coridi
 import type { ImagePart, StreamChunk } from '@coridis/llm'
 import type { Context } from 'cordis'
 import { loadImage } from '../image.ts'
-import { planTurn } from '../policy.ts'
 import { renderAvatar } from './avatar.ts'
 import { avatarImageSequence, supportsInlineImages } from './avatar-image.ts'
 import { sanitize, wrap } from './format.ts'
@@ -781,7 +780,7 @@ class Tui {
       await this.ctx.agentLoop.run(this.agent, prompt, {
         signal: this.controller.signal,
         images,
-        ...planTurn(prompt, images.length, this.fresh ? 'always' : 'auto'),
+        ...(this.fresh ? { firstStepTool: 'web_search' } : {}),
       })
     } catch (error) {
       if (this.controller?.signal.aborted) {

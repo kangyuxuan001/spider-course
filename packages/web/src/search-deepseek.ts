@@ -50,6 +50,8 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+const MAX_SNIPPET_CHARS = 1_000
+
 function mapSources(results: readonly unknown[]): WebSearchSource[] {
   return results.flatMap((item): WebSearchSource[] => {
     if (!item || typeof item !== 'object') return []
@@ -57,7 +59,12 @@ function mapSources(results: readonly unknown[]): WebSearchSource[] {
     const title = text(record.title)
     const url = text(record.url)
     if (!title || !url || !isHttpUrl(url)) return []
-    const snippet = text(record.summary) ?? text(record.snippet)
+    const raw = text(record.summary) ?? text(record.snippet)
+    const snippet = raw
+      ? raw.length > MAX_SNIPPET_CHARS
+        ? raw.slice(0, MAX_SNIPPET_CHARS)
+        : raw
+      : undefined
     const date = text(record.date)
     return [{ title, url, ...(snippet ? { snippet } : {}), ...(date ? { date } : {}) }]
   })
