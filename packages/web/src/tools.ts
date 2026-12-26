@@ -130,7 +130,7 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
         name: 'web_search',
         maxCallsPerTurn: 10,
         description: withUntrustedNotice(
-          'Search the web for live results: titles, URLs, snippets and publication dates when available. Prefer these results over your prior knowledge for recent events. For current status or recurring events, include the current year and month in the query and do not assume the last known edition is the latest. If results are undated or older than the current month, search again with the current month. Use web_fetch to read a result.',
+          'Search the web for live results: titles, URLs, snippets and publication dates when available. Prefer these results over your prior knowledge for recent events. For current status, recurring events, or questions about whether a person is alive/in a role or the latest edition/count, include the current year and month in the query (e.g. "2026年12月 最新") and verify the latest state explicitly; do not assume the last edition in memory is final. If results are undated or older than the current month, search again with the current month. When the question specifies a cutoff or as-of date, search with that date and prefer dated or archived sources. Use web_fetch to read a result.',
         ),
         parameters: searchParameters,
         async execute(context, args) {
@@ -177,7 +177,7 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
         name: 'web_fetch',
         maxCallsPerTurn: 10,
         description: withUntrustedNotice(
-          'Fetch an absolute http(s) URL and return its main text content. If the content is a login wall, verification page, or empty JavaScript shell, retry with an alternative provider listed in the result instead of trusting it.',
+          'Fetch an absolute http(s) URL and return its main text content. If the content is a login wall, verification page, or empty JavaScript shell, retry with an alternative provider listed in the result instead of trusting it. If a source is blocked or lacks the requested content, do not substitute a different attribute you happen to see (such as a profile bio) for the answer; try other sources, mirrors, search snippets or cached copies, and if facts remain unverifiable, state that instead of guessing. For attribute questions (location, age, affiliation, profile fields), verify on the primary source page instead of a single search snippet; if the snippet only shows a coarser value, look for the more specific field. An IP-location label is not the same as a stated profile location; prefer the location field stated on the profile, and when asked for a location give the most specific administrative region the source states (for example province plus city). For superlative questions (most/highest/first/rank number one), an individual item appearing in search results is not evidence that it is the top item: require an explicit ranking, count, or sort order from a source, or multiple independent sources agreeing; otherwise say the top item could not be verified.',
         ),
         parameters: fetchParameters,
         async execute(context, args) {
@@ -215,7 +215,7 @@ export function apply(ctx: Context, config: WebToolsConfig): void {
         name: 'view_image',
         maxCallsPerTurn: 4,
         description:
-          'Download an image URL (such as a screenshot, chart or leaderboard found on a web page) and attach it to the conversation so you can see it. web_fetch cannot read image content. If the host returns 403, retry with the source page URL as referer.',
+          'Download an image URL (such as a screenshot, chart or leaderboard found on a web page) and attach it to the conversation so you can see it. web_fetch cannot read image content. If the host returns 403, retry with the source page URL as referer. When a question asks about values, trends, crossings, maxima or specific points in a chart or image, read them directly from the attached image: check the axes, legend and curve shape and judge by the curves rather than only annotated markers; answer from the image you have and do not refuse because the underlying raw data is unpublished. View the whole image once, then make at most 1-2 targeted crops (at most 3 view_image calls total); when comparing curves at integer ticks, identify the x-axis ticks first and check each requested tick one by one. If crops are ambiguous, stop cropping and give your best answer from the whole-image curve shape; do not search for underlying raw data when the answer is visible in the image.',
         parameters: viewImageParameters,
         async execute(context, args) {
           const { url, referer, x, y, width, height, scale } = (args ?? {}) as {

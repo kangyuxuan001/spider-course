@@ -169,3 +169,15 @@ describe('view_image tool', () => {
   })
 })
 
+
+describe('progressive disclosure of web tool guidance', () => {
+  it('keeps capability-specific guidance in tool descriptions', async () => {
+    const ctx = await setup()
+    const view = ctx.tools.get('view_image')?.definition.description ?? ''
+    const fetch = ctx.tools.get('web_fetch')?.definition.description ?? ''
+    expect(view).toContain('identify the x-axis ticks')
+    expect(view).toContain('at most 1-2 targeted crops')
+    expect(fetch).toContain('IP-location label')
+    expect(fetch).toContain('For superlative questions')
+  })
+})

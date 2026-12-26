@@ -133,14 +133,13 @@ describe('agent loop abort', () => {
 })
 
 describe('agent loop per-turn policy', () => {
-  it('includes the current date and image reading guidance in the system prompt', async () => {
+  it('keeps the system prompt minimal and leaves specialized guidance to tools', async () => {
     const { ctx, agent } = await setup('', false)
     const assembly = await ctx.systemPrompt.assemble({ agent })
-    expect(assembly.text).toContain('include the current year')
-    expect(assembly.text).toContain('read it directly from the attached image')
+    expect(assembly.text).toContain('Current date:')
     expect(assembly.text).toContain('same language and script as the user question')
-    expect(assembly.text).toContain('most specific administrative region')
-    expect(assembly.text).toContain('For superlative questions')
+    expect(assembly.text).not.toContain('read it directly from the attached image')
+    expect(assembly.text).not.toContain('For superlative questions')
   })
 
   it('lets the caller disable the configured first-step tool', async () => {
