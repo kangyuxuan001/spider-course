@@ -153,9 +153,10 @@ function answerOf(events: readonly SessionEvent[]): string {
     const event = events[index]!
     if (event.type !== 'assistant/message') continue
     const text = textOf(event)
-    if (text) return text
+    if (text.trim()) return text
   }
-  return ''
+  // 平台要求 answer 非空；空答案会被 400 拒收并作废整轮，所以兜底一个占位。
+  return '无法确定'
 }
 
 /** 写轨迹并收集本次运行新增或修改的文件。 */

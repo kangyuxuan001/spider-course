@@ -132,6 +132,68 @@ describe('agent loop abort', () => {
   })
 })
 
+describe('agent loop hard deadline', () => {
+  it('waits for the in-flight request and starts nothing after the deadline', async () => {
+    class LateToolLlm implements LlmProvider {
+      readonly id = 'late-tool'
+      calls = 0
+      abortedDuring = false
+
+      async *stream(options: GenerateOptions): AsyncGenerator<StreamChunk> {
+        this.calls += 1
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        if (options.signal?.aborted) this.abortedDuring = true
+        yield {
+          type: 'tool-call-delta',
+          index: 0,
+          callId: 'c1',
+          name: 'web_search',
+          argumentsDelta: '{"query":"late"}',
+        }
+        yield { type: 'done', finishReason: 'tool-calls' }
+      }
+    }
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const provider = new LateToolLlm()
+    ctx.llm.register(provider)
+    await ctx.plugin(core, { personaPrefix: 'test', maxStepsPerTurn: 4, firstStepTool: '' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    let toolCalls = 0
+    ctx.tools.register({
+      name: 'web_search',
+      description: 'search',
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string' } },
+        required: ['query'],
+        additionalProperties: false,
+      },
+      async execute() {
+        toolCalls += 1
+        return 'ok'
+      },
+      output: { render: (value: string) => value },
+    })
+    const agent: core.Agent = {
+      id: 'test-agent' as core.AgentId,
+      session: ctx.sessions.create(),
+      model: undefined,
+      maxStepsPerTurn: 4,
+      preset: 'default',
+      tools: ctx.tools,
+      systemPrompt: ctx.systemPrompt,
+    }
+
+    const result = await ctx.agentLoop.run(agent, 'hi', { hardDeadlineMs: 5 })
+
+    expect(provider.abortedDuring).toBe(false)
+    expect(provider.calls).toBe(1)
+    expect(toolCalls).toBe(0)
+    expect(result.truncated).toBe(true)
+  })
+})
+
 describe('agent loop per-turn policy', () => {
   it('keeps the system prompt minimal and leaves specialized guidance to tools', async () => {
     const { ctx, agent } = await setup('', false)
@@ -224,6 +286,48 @@ describe('agent loop soft deadline', () => {
     const assistant = result.events.find((event) => event.type === 'assistant/message')
     expect(assistant).toMatchObject({
       message: { role: 'assistant', content: [{ type: 'text', text: 'final answer' }] },
+    })
+  })
+})
+
+describe('agent loop empty responses', () => {
+  it('retries empty replies with a plain-text instruction', async () => {
+    class EmptyThenTextLlm implements LlmProvider {
+      readonly id = 'empty-then-text'
+      calls = 0
+
+      async *stream(): AsyncGenerator<StreamChunk> {
+        this.calls += 1
+        if (this.calls < 3) {
+          yield { type: 'done', finishReason: 'stop' }
+          return
+        }
+        yield { type: 'text-delta', text: 'recovered answer' }
+        yield { type: 'done', finishReason: 'stop' }
+      }
+    }
+    const ctx = new Context()
+    await ctx.plugin(LlmRuntime)
+    const provider = new EmptyThenTextLlm()
+    ctx.llm.register(provider)
+    await ctx.plugin(core, { personaPrefix: 'test', maxStepsPerTurn: 4, firstStepTool: '' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const agent: core.Agent = {
+      id: 'test-agent' as core.AgentId,
+      session: ctx.sessions.create(),
+      model: undefined,
+      maxStepsPerTurn: 4,
+      preset: 'default',
+      tools: ctx.tools,
+      systemPrompt: ctx.systemPrompt,
+    }
+
+    const result = await ctx.agentLoop.run(agent, 'hi')
+
+    expect(provider.calls).toBe(3)
+    const last = result.events.filter((event) => event.type === 'assistant/message').at(-1)
+    expect(last).toMatchObject({
+      message: { role: 'assistant', content: [{ type: 'text', text: 'recovered answer' }] },
     })
   })
 })

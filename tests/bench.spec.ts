@@ -82,6 +82,27 @@ test('writes a trace and reports only files created or changed by the run', () =
   }
 })
 
+test('falls back to a non-empty answer when the model produced no text', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'coridis-bench-'))
+  try {
+    const before = snapshotWorkspace(dir)
+    const emptyEvents: SessionEvent[] = [
+      { type: 'turn/start', turnId: 'turn-1', seq: 1, at: 100 },
+      {
+        type: 'assistant/message',
+        message: { role: 'assistant', content: [{ type: 'text', text: '   ' }] },
+        seq: 2,
+        at: 101,
+      },
+      { type: 'turn/end', turnId: 'turn-1', seq: 3, at: 102 },
+    ]
+    const result = writeBenchResult(emptyEvents, dir, before)
+    assert.ok(result.answer.trim().length > 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('extracts Markdown image attachments without duplicates', () => {
   const prompt =
     '根据 ![附件 1](https://bench/a.png?ticket=1) 和 ![附件 2](https://bench/a.png?ticket=1) 以及 ![](https://bench/b.jpg)'

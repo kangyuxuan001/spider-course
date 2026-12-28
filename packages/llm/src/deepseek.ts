@@ -67,6 +67,7 @@ interface CompletePayload {
   choices?: {
     message?: {
       content?: string | null
+      reasoning_content?: string | null
       tool_calls?: {
         id?: string
         function?: { name?: string; arguments?: string }
@@ -282,8 +283,13 @@ export class DeepSeekProvider implements LlmProvider {
       const choice = payload.choices?.[0]
       const message = choice?.message
       const parsed = parseDsmlToolCalls(message?.content ?? '')
-      if (parsed.text) yield { type: 'text-delta', text: parsed.text }
       const toolCalls = message?.tool_calls ?? []
+      if (!parsed.text.trim() && !toolCalls.length && !parsed.calls.length) {
+        console.error(
+          `[bench] 空模型响应: finish_reason=${choice?.finish_reason ?? 'null'} content=${JSON.stringify(message?.content)} reasoning_len=${message?.reasoning_content?.length ?? 0}`,
+        )
+      }
+      if (parsed.text) yield { type: 'text-delta', text: parsed.text }
       if (toolCalls.length) {
         for (const [index, call] of toolCalls.entries()) {
           yield {

@@ -29,6 +29,8 @@ export interface RunOptions {
   readonly maxFetches?: number
   /** 到达该毫秒数后不再执行工具，只发一次收尾请求让模型基于已有证据作答。 */
   readonly softDeadlineMs?: number
+  /** 到达该毫秒数后不再发起新的模型请求或工具调用；不打断在途请求。 */
+  readonly hardDeadlineMs?: number
 }
 
 export interface TurnResult {
@@ -119,6 +121,8 @@ export class AgentLoop extends Service {
       options.firstStepTool === undefined ? this.firstStepTool : (options.firstStepTool ?? undefined)
     const events: SessionEvent[] = []
     const started = Date.now()
+    const hardDeadlineMs = options.hardDeadlineMs
+    const expired = (): boolean => hardDeadlineMs !== undefined && Date.now() - started >= hardDeadlineMs
     let steps = 0
     let searches = 0
     let fetches = 0
@@ -133,7 +137,7 @@ export class AgentLoop extends Service {
       return event
     }
 
-    // 收尾请求若模型仍只返回工具调用/空文本，再追加一句纯文本指令重试一次。
+    // 平台偶发空响应：收尾请求没拿到文本时追加纯文本指令重试，最多两次；已过截止时间则不再发。
     const finalTextRetry = async (system: string, messages: readonly SessionMessage[]): Promise<string> => {
       const msgs: SessionMessage[] = [
         ...messages,
@@ -143,18 +147,21 @@ export class AgentLoop extends Service {
         },
       ]
       let text = ''
-      try {
-        for await (const chunk of this.ctx.llm.stream({
-          ...(agent.model ? { model: agent.model } : {}),
-          system,
-          messages: msgs,
-          tools: [],
-          signal,
-        })) {
-          if (chunk.type === 'text-delta') text += chunk.text
+      for (let attempt = 0; attempt < 2 && !text.trim(); attempt += 1) {
+        if (signal.aborted || expired()) break
+        try {
+          for await (const chunk of this.ctx.llm.stream({
+            ...(agent.model ? { model: agent.model } : {}),
+            system,
+            messages: msgs,
+            tools: [],
+            signal,
+          })) {
+            if (chunk.type === 'text-delta') text += chunk.text
+          }
+        } catch (error) {
+          if (!signal.aborted) throw error
         }
-      } catch (error) {
-        if (!signal.aborted) throw error
       }
       return text
     }
@@ -168,7 +175,7 @@ export class AgentLoop extends Service {
 
     try {
       while (steps < maxSteps) {
-        if (signal.aborted) {
+        if (signal.aborted || expired()) {
           truncated = true
           break
         }
@@ -235,7 +242,7 @@ export class AgentLoop extends Service {
           if (!signal.aborted) throw error
         }
 
-        if (signal.aborted) {
+        if (signal.aborted || expired()) {
           // 截止时间或 SIGINT：保留已收到的文本，不再执行不完整的工具调用。
           append({
             type: 'assistant/message',
@@ -249,7 +256,7 @@ export class AgentLoop extends Service {
         }
 
         if (wrapping) {
-          if (!assistantText.trim() && !signal.aborted) assistantText = await finalTextRetry(systemText, messages)
+          if (!assistantText.trim() && !signal.aborted && !expired()) assistantText = await finalTextRetry(systemText, messages)
           append({
             type: 'assistant/message',
             message: {
@@ -364,7 +371,7 @@ export class AgentLoop extends Service {
         pendingWork = true
         append({ type: 'step/end', stepId })
       }
-      if (pendingWork && !signal.aborted) {
+      if (pendingWork && !signal.aborted && !expired()) {
         // 步数用尽：补一次不带工具的收尾请求，避免交出空答案。
         const stepId = randomUUID()
         steps += 1

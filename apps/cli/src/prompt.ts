@@ -26,7 +26,7 @@ export interface RunPromptOptions {
   readonly images?: readonly ImagePart[]
   /** 为 false 时不打印回答；Harness Bench 自己输出 `<hb_result>`。 */
   readonly print?: boolean
-  /** 超过该毫秒数后中止本轮，保留已产生的事件。 */
+  /** 超过该毫秒数后不再发起新请求，保留已产生的事件；不打断在途请求。 */
   readonly deadlineMs?: number
   /** 覆盖本轮第一步强制的工具；`null` 表示不强制。 */
   readonly firstStepTool?: string | null
@@ -47,9 +47,7 @@ export async function runPrompt(
     process.exitCode = 130
     controller.abort()
   }
-  const deadline = options.deadlineMs && options.deadlineMs > 0
-    ? setTimeout(() => controller.abort(), options.deadlineMs)
-    : undefined
+  const hardDeadlineMs = options.deadlineMs && options.deadlineMs > 0 ? options.deadlineMs : undefined
   // 硬截止前留出约 45%（最多 70 秒）收尾：停止调工具，让模型基于已有证据作答。
   const softDeadlineMs = options.deadlineMs && options.deadlineMs > 0
     ? options.deadlineMs - Math.min(70_000, options.deadlineMs * 0.45)
@@ -63,6 +61,7 @@ export async function runPrompt(
       ...(options.maxSearches !== undefined ? { maxSearches: options.maxSearches } : {}),
       ...(options.maxFetches !== undefined ? { maxFetches: options.maxFetches } : {}),
       ...(softDeadlineMs !== undefined ? { softDeadlineMs } : {}),
+      ...(hardDeadlineMs !== undefined ? { hardDeadlineMs } : {}),
     })
     if (options.print !== false) printReply(result)
     return result
@@ -70,7 +69,6 @@ export async function runPrompt(
     if (controller.signal.aborted) return undefined
     throw error
   } finally {
-    if (deadline) clearTimeout(deadline)
     process.off('SIGINT', onSigint)
   }
 }
